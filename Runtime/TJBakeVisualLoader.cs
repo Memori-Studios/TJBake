@@ -60,7 +60,7 @@ namespace MemoriStudios.TJBake
             foreach (SlotJson s in json.slots)
             {
                 if (s.start < 0 || s.count < 2 || s.start + s.count > frameCount) throw new GpuAnimFormatException($"slot {s.id} ({s.name}) frames {s.start}+{s.count} fall outside anim.bin's {frameCount}");
-                visual.Slots.Add(new TJBakeSlot { Name = s.name, Start = s.start, Count = s.count, Fps = json.frameRate, Loop = s.loop, ReturnToIdle = s.returnToIdle, ReturnAt = math.clamp(s.returnAt, 0.5f, 1f) });
+                visual.Slots.Add(new TJBakeSlot { Name = s.name, Start = s.start, Count = s.count, Fps = json.frameRate, Loop = s.loop, ReturnToIdle = s.returnToIdle, ReturnAt = math.clamp(s.returnAt, 0.5f, 1f), GroundSpeed = math.max(0f, s.groundSpeed) });
             }
             var tex = new Texture2D(boneCount * 3, frameCount, TextureFormat.RGBAHalf, false, true)
             {

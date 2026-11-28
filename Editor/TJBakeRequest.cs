@@ -83,6 +83,9 @@ namespace MemoriStudios.TJBake.Editor
         public float AutoLod2Switch = 0.03f;
         public Func<string, bool> AutoLod2Folds;
         public List<TJBakeSlotRequest> Slots = new();
+        // Optional: the feet each looping slot's ground speed is read from. Empty takes a Humanoid Animator's feet, else
+        // every bone named like a foot or an ankle.
+        public List<Transform> Feet = new();
         public List<TJBakeAnchorRequest> Anchors = new();
         public List<TJBakeAttachmentRequest> Attachments = new();
         // Up to three more variants; they share the skeleton, clips and anchors of this one.

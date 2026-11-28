@@ -75,6 +75,7 @@ relative to the folder, no subfolders except `rider/`.
 | `slots[].start`, `count` | int | Frame range in `anim.bin`, `count` at least 2, ranges may overlap (the same clip in two slots). |
 | `slots[].loop`, `returnToIdle` | bool | See the contract, section 3. `loop` and `returnToIdle` are never both true. |
 | `slots[].returnAt` | float | 0.5 to 1.0, default 0.9, only read when `returnToIdle` is true. |
+| `slots[].groundSpeed` | float | Optional, default 0. Metres a second the ground passes under a looping slot's planted feet at the baked size, so a host can match the clip's rate to how fast the unit moves. 0 means not measured. |
 | `anchors[]` | string[] | Names, unique, in `anchors.bin` order. May be empty. |
 | `materials[]` | array | At least one. Texture file names must exist in the folder, except names starting `asset:`, which a host that passes a texture resolver loads itself (other readers refuse them). `tint` is linear RGBA. `emissionColor` (optional, default white) is the HDR colour the emission map is multiplied by. |
 | `lodSwitch[]` | float[] | 0 to 2 entries, descending, each in (0, 1): the screen-height fraction below which the next LOD shows. Length equals LOD count minus 1 on every variant. |

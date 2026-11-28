@@ -408,6 +408,7 @@ namespace MemoriStudios.TJBake.Editor
             Matrix4x4 rootInv = r.Root.transform.worldToLocalMatrix;
             var lodRootInv = new Matrix4x4[r.LodRoots.Count];
             for (int l = 0; l < r.LodRoots.Count; l++) lodRootInv[l] = r.LodRoots[l].transform.worldToLocalMatrix;
+            List<Transform> feet = FeetOf(r, skeleton);
             int frame = 0;
             for (int s = 0; s < r.Slots.Count; s++)
             {
@@ -415,6 +416,7 @@ namespace MemoriStudios.TJBake.Editor
                 bool loop = r.Slots[s].Loop;
                 Step(progress, $"sampling slot {s + 1} of {r.Slots.Count} ({r.Slots[s].Name})", 0.05f + 0.8f * frame / totalFrames);
                 rest.Restore();
+                float3[] footAt = loop ? new float3[frameCounts[s] * feet.Count] : null;
                 for (int f = 0; f < frameCounts[s]; f++, frame++)
                 {
                     float t = loop ? (f / (float)r.Fps) % Mathf.Max(clip.length, 0.0001f) : Mathf.Min(f / (float)r.Fps, clip.length);
@@ -438,7 +440,13 @@ namespace MemoriStudios.TJBake.Editor
                         anchorMatrices[frame * anchorNames.Count + a] = Rows(m);
                     }
                     for (int b = 0; b < bodies.Count; b++) Union(bodies[b], skinLod0, ref bodyMin[b], ref bodyMax[b]);
+                    if (footAt != null)
+                        for (int k = 0; k < feet.Count; k++)
+                            footAt[f * feet.Count + k] = (scale * rootInv).MultiplyPoint3x4(feet[k].position);
                 }
+                if (footAt == null) continue;
+                json.slots[s].groundSpeed = GroundSpeed(footAt, feet.Count, frameCounts[s], r.Fps);
+                if (json.slots[s].groundSpeed > 0f) report.AppendLine($"  {r.Slots[s].Name}: ground speed {json.slots[s].groundSpeed:F2} m/s");
             }
             rest.Restore();
             Step(progress, "writing animation", 0.85f);
