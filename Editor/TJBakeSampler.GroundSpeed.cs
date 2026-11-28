@@ -11,6 +11,9 @@ namespace MemoriStudios.TJBake.Editor
         // A foot counts as planted in the lowest quarter of the height it moves through over the clip.
         private const float PlantedShare = 0.25f;
 
+        // Planted feet slower than this don't step in place (an idle, or a walk that carries its own travel): speed unknown.
+        private const float SteppingFrom = 0.25f;
+
         /// <summary>
         /// The feet a looping clip's ground speed is read from: the request's <see cref="TJBakeRequest.Feet"/>, else a
         /// Humanoid Animator's feet, else every bone named like a foot or an ankle (a creature's four).
@@ -37,7 +40,8 @@ namespace MemoriStudios.TJBake.Editor
         /// <summary>
         /// Metres a second the ground passes under a looping clip's planted feet, at the baked size: the median speed of
         /// each foot over the frame steps it spends planted, the last frame stepping to the first. A clip baked in place
-        /// moves its planted foot back at the speed its body would travel. 0 with no feet or no planted step.
+        /// moves its planted foot back at the speed its body would travel. 0 with no feet, no planted step, or under
+        /// <see cref="SteppingFrom"/>.
         /// </summary>
         /// <param name="feet">Each frame's feet in model space, frame-major.</param>
         internal static float GroundSpeed(float3[] feet, int footCount, int frames, int fps)
@@ -62,7 +66,8 @@ namespace MemoriStudios.TJBake.Editor
             }
             if (speeds.Count == 0) return 0f;
             speeds.Sort();
-            return speeds[speeds.Count / 2];
+            float median = speeds[speeds.Count / 2];
+            return median < SteppingFrom ? 0f : median;
         }
         #endregion
     }
