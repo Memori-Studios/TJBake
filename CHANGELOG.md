@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.2.22] - 2026-11-28
+
 - Each looping slot's ground speed (Goblin Hunt GH-792): `slots[].groundSpeed` in unit.json, `TJBakeSlot.GroundSpeed`
   at runtime, in metres a second at the baked size. The sampler reads it from the feet a clip plants (the median speed
   of each foot over the frames it spends in the lowest quarter of its height), from `TJBakeRequest.Feet`, a Humanoid
