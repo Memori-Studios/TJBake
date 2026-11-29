@@ -19,6 +19,8 @@ namespace MemoriStudios.TJBake
         public bool ReturnToIdle;
         // Fraction of the clip at which a returning slot hands back to idle.
         public float ReturnAt = 0.9f;
+        // Metres a second the ground passes under a looping clip's planted feet at the baked size; 0 when not measured.
+        public float GroundSpeed;
     }
 
     /// <summary>A loaded visual: engine objects the caller owns and destroys together.</summary>

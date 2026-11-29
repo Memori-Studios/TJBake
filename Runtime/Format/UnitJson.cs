@@ -38,6 +38,8 @@ namespace MemoriStudios.TJBake.Format
         public bool loop;
         public bool returnToIdle;
         public float returnAt = 0.9f;
+        // Metres a second the ground passes under a looping clip's planted feet at the baked size; 0 when not measured.
+        public float groundSpeed;
     }
 
     [Serializable]

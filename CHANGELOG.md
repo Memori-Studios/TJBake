@@ -8,6 +8,15 @@
   before. On a Synty atlas body the default path coloured each new triangle with its own UV and split every corner, so a
   LOD1 at half the triangles kept 80 to 113% of the vertices (LevySwordsmen 6,021 to 6,794); kept seams give 2,976.
 
+## [0.2.22] - 2026-11-28
+
+- Each looping slot's ground speed (Goblin Hunt GH-792): `slots[].groundSpeed` in unit.json, `TJBakeSlot.GroundSpeed`
+  at runtime, in metres a second at the baked size. The sampler reads it from the feet a clip plants (the median speed
+  of each foot over the frames it spends in the lowest quarter of its height), from `TJBakeRequest.Feet`, a Humanoid
+  Animator's feet or the bones named like a foot or an ankle, and prints it in the report. A host scales the clip's
+  rate by its unit's speed over it so feet stay planted. `TJBakeFigure.FallsMark` gains ", ground speeds", so figures
+  baked before it bake again.
+
 ## [0.2.21] - 2026-11-23
 
 - An automatic LOD2 (Goblin Hunt GH-680). `TJBakeRequest.AutoLod2Vertices` above 0, with an automatic LOD1, bakes
