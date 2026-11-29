@@ -74,12 +74,41 @@ namespace MemoriStudios.TJBake.Editor
         }
 
         /// <summary>
+        /// The mesh with about <paramref name="keep"/> of its triangles, simplified as it is: corners split at a UV or normal
+        /// seam stay split, and every kept vertex keeps its own UV, normal and weights. For a textured mesh, or an atlas mesh
+        /// whose patches are welded inside themselves, where a corner's own UV is the right colour.
+        /// </summary>
+        public static MeshBinData SimplifyKeepingSeams(MeshBinData source, float keep)
+        {
+            var vertices = new Vector3[source.Positions.Length];
+            for (int v = 0; v < vertices.Length; v++) vertices[v] = source.Positions[v];
+            int[] simple = SimplifiedIndices(vertices, source.Indices, keep, source);
+
+            var made = new Dictionary<int, int>();
+            var picked = new List<(int vertex, float2 uv, float3 normal)>();
+            var result = new int[simple.Length];
+            for (int i = 0; i < simple.Length; i++)
+            {
+                int v = simple[i];
+                if (!made.TryGetValue(v, out int to))
+                {
+                    to = picked.Count;
+                    made[v] = to;
+                    picked.Add((v, source.Uv0 != null ? source.Uv0[v] : float2.zero, source.Normals != null ? source.Normals[v] : float3.zero));
+                }
+                result[i] = to;
+            }
+            return Pick(source, picked, result);
+        }
+
+        /// <summary>
         /// Lighter copies of one look's meshes with at most about <paramref name="maxVertices"/> among them: each starts at
         /// <paramref name="keep"/> of its triangles, then the one with the most vertices halves its share again until they
         /// fit or none gets lighter.
         /// </summary>
-        public static MeshBinData[] SimplifyTo(IReadOnlyList<MeshBinData> sources, float keep, int maxVertices)
+        public static MeshBinData[] SimplifyTo(IReadOnlyList<MeshBinData> sources, float keep, int maxVertices, bool keepSeams = false)
         {
+            System.Func<MeshBinData, float, MeshBinData> simplify = keepSeams ? SimplifyKeepingSeams : Simplify;
             var made = new MeshBinData[sources.Count];
             var keeps = new float[sources.Count];
             var spent = new bool[sources.Count];
@@ -87,7 +116,7 @@ namespace MemoriStudios.TJBake.Editor
             for (int i = 0; i < made.Length; i++)
             {
                 keeps[i] = keep;
-                made[i] = Simplify(sources[i], keep);
+                made[i] = simplify(sources[i], keep);
                 total += made[i].Positions.Length;
             }
             while (total > maxVertices)
@@ -97,7 +126,7 @@ namespace MemoriStudios.TJBake.Editor
                     if (!spent[i] && (most < 0 || made[i].Positions.Length > made[most].Positions.Length)) most = i;
                 if (most < 0) break;
                 keeps[most] *= 0.5f;
-                MeshBinData lighter = Simplify(sources[most], keeps[most]);
+                MeshBinData lighter = simplify(sources[most], keeps[most]);
                 if (lighter.Indices.Length >= made[most].Indices.Length)
                 {
                     spent[most] = true;
@@ -171,13 +200,16 @@ namespace MemoriStudios.TJBake.Editor
             return place;
         }
 
-        // The deepest Mesh LOD level whose triangles are still at least the kept share, as indices into the vertices.
-        private static int[] SimplifiedIndices(Vector3[] vertices, int[] indices, float keep)
+        // As indices into the vertices: the deepest Mesh LOD level whose triangles are still at least the kept share, or with
+        // the source's normals and UVs to weigh seams, the level nearest that share, since its levels can step past half.
+        private static int[] SimplifiedIndices(Vector3[] vertices, int[] indices, float keep, MeshBinData attributes = null)
         {
             var mesh = new Mesh { indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.HideAndDontSave };
             try
             {
                 mesh.vertices = vertices;
+                if (attributes?.Normals != null) mesh.SetNormals(System.Array.ConvertAll(attributes.Normals, n => (Vector3)n));
+                if (attributes?.Uv0 != null) mesh.SetUVs(0, System.Array.ConvertAll(attributes.Uv0, uv => (Vector2)uv));
                 mesh.SetIndices(indices, MeshTopology.Triangles, 0);
                 MeshLodUtility.GenerateMeshLods(mesh, -1);
                 int want = (int)(indices.Length * keep);
@@ -185,6 +217,11 @@ namespace MemoriStudios.TJBake.Editor
                 for (int l = 1; l < mesh.lodCount; l++)
                 {
                     MeshLodRange range = mesh.GetLod(0, l);
+                    if (attributes != null)
+                    {
+                        if (math.abs((int)range.indexCount - want) < math.abs((int)chosen.indexCount - want)) chosen = range;
+                        continue;
+                    }
                     if (range.indexCount < want) break;
                     chosen = range;
                 }

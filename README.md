@@ -59,7 +59,8 @@ A bake from code can make its own LOD1 instead: `TJBakeRequest.AutoLodKeep` (the
 0.25) and `AutoLodSwitch` (the screen height below which it shows). Each LOD0 mesh of each variant gets a lighter copy.
 It can add a LOD2 as well: `AutoLod2Vertices` (about how many vertices each variant's LOD2 meshes have in all) and
 `AutoLod2Switch` (its screen height). `AutoLod2Folds` names bones whose weights move to their nearest kept parent, such
-as `TJBakeFigure.FoldsFar` for a Synty rig, and each LOD2 vertex keeps its two strongest bones.
+as `TJBakeFigure.FoldsFar` for a Synty rig, and each LOD2 vertex keeps its two strongest bones. `AutoLodKeepSeams` simplifies a textured or
+atlas mesh as it is, keeping its UV and normal seams, instead of colouring each new triangle with one UV.
 
 ## Record a ragdoll death
 

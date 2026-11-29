@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Automatic LODs can keep their seams (Tabletop Tavern IDEA-799). `TJBakeRequest.AutoLodKeepSeams` simplifies each body
+  mesh as it is (`TJBakeAutoLod.SimplifyKeepingSeams`): corners split at a UV or normal seam stay split and each kept
+  vertex keeps its own UV and normal, and the Mesh LOD level nearest the asked share is taken. Off, the default, bakes as
+  before. On a Synty atlas body the default path coloured each new triangle with its own UV and split every corner, so a
+  LOD1 at half the triangles kept 80 to 113% of the vertices (LevySwordsmen 6,021 to 6,794); kept seams give 2,976.
+
 ## [0.2.22] - 2026-11-28
 
 - Each looping slot's ground speed (Goblin Hunt GH-792): `slots[].groundSpeed` in unit.json, `TJBakeSlot.GroundSpeed`

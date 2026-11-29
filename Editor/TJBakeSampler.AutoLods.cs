@@ -19,7 +19,7 @@ namespace MemoriStudios.TJBake.Editor
             for (int b = 0; b < near; b++)
                 bodies.Add(new BodyPart
                 {
-                    Mesh = TJBakeAutoLod.Simplify(bodies[b].Mesh, r.AutoLodKeep), Material = bodies[b].Material, Lod = 1, Variant = bodies[b].Variant,
+                    Mesh = r.AutoLodKeepSeams ? TJBakeAutoLod.SimplifyKeepingSeams(bodies[b].Mesh, r.AutoLodKeep) : TJBakeAutoLod.Simplify(bodies[b].Mesh, r.AutoLodKeep), Material = bodies[b].Material, Lod = 1, Variant = bodies[b].Variant,
                     BindPoses = bodies[b].BindPoses, BoneMap = bodies[b].BoneMap,
                 });
             json.lodSwitch.Add(r.AutoLodSwitch);
@@ -30,7 +30,7 @@ namespace MemoriStudios.TJBake.Editor
             {
                 var look = new List<BodyPart>();
                 for (int b = 0; b < near; b++) if (bodies[b].Variant == v) look.Add(bodies[b]);
-                MeshBinData[] far = TJBakeAutoLod.SimplifyTo(look.ConvertAll(part => part.Mesh), r.AutoLodKeep, r.AutoLod2Vertices);
+                MeshBinData[] far = TJBakeAutoLod.SimplifyTo(look.ConvertAll(part => part.Mesh), r.AutoLodKeep, r.AutoLod2Vertices, r.AutoLodKeepSeams);
                 for (int i = 0; i < far.Length; i++)
                 {
                     TJBakeAutoLod.Fold(far[i], into);

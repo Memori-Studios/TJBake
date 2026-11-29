@@ -76,6 +76,9 @@ namespace MemoriStudios.TJBake.Editor
         // shown below AutoLodSwitch of the screen's height. Mesh for mesh, so a host can swap each mesh for its far one.
         public float AutoLodKeep;
         public float AutoLodSwitch = 0.1f;
+        // Simplifies the automatic LODs keeping UV and normal seams and each vertex's own UV (TJBakeAutoLod.SimplifyKeepingSeams),
+        // for textured meshes, instead of joining corners and colouring each new triangle with one UV.
+        public bool AutoLodKeepSeams;
         // Above 0 with an automatic LOD1: also bakes an automatic LOD2 of each variant's body meshes with at most about this
         // many vertices among them, shown below AutoLod2Switch of the screen's height. Its bones that AutoLod2Folds names
         // skin with their nearest kept parent, and each vertex keeps its two strongest bones, so it skins with fewer reads.
