@@ -38,6 +38,8 @@ CBUFFER_START(UnityPerMaterial)
     // (r, g, b, width), per instance, linear: the outline's colour, and its width in thousandths of the distance from
     // the camera. Width 0 draws no outline. Width below 0 marks a still body, a corpse: no outline, rim or floor.
     float4 _UnitOutline;
+    // 0..1, per instance: how strongly a foil unit's rainbow sheen shows. 0 draws none.
+    float _UnitFoil;
 CBUFFER_END
 
 TEXTURE2D(_BloodMask);
@@ -63,6 +65,7 @@ float _UnitShadowOff;
         UNITY_DOTS_INSTANCED_PROP(float, _UnitFlash)
         UNITY_DOTS_INSTANCED_PROP(float4, _UnitTint)
         UNITY_DOTS_INSTANCED_PROP(float4, _UnitOutline)
+        UNITY_DOTS_INSTANCED_PROP(float, _UnitFoil)
     UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
     #define TJBAKE_CUR   UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _GpuAnimCur)
     #define TJBAKE_PREV  UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _GpuAnimPrev)
@@ -70,6 +73,7 @@ float _UnitShadowOff;
     #define TJBAKE_FLASH UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _UnitFlash)
     #define TJBAKE_TINT  UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _UnitTint)
     #define TJBAKE_OUTLINE UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _UnitOutline)
+    #define TJBAKE_FOIL  UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _UnitFoil)
 #else
     #define TJBAKE_CUR   _GpuAnimCur
     #define TJBAKE_PREV  _GpuAnimPrev
@@ -77,6 +81,7 @@ float _UnitShadowOff;
     #define TJBAKE_FLASH _UnitFlash
     #define TJBAKE_TINT  _UnitTint
     #define TJBAKE_OUTLINE _UnitOutline
+    #define TJBAKE_FOIL  _UnitFoil
 #endif
 
 // URP 17.6's forward pass asks without an argument; 17.3's passed _Surface, so both read the material's surface type.
@@ -139,6 +144,53 @@ void TJBakeApplyStone(inout SurfaceData surfaceData)
         surfaceData.albedo = lerp(surfaceData.albedo, rock, stone);
         surfaceData.smoothness = lerp(surfaceData.smoothness, 0.1, stone);
         surfaceData.metallic = lerp(surfaceData.metallic, 0.0, stone);
+    }
+}
+
+// The foil's look. Distances are world metres from the model's origin.
+static const float FoilBandsPerMetre = 1.2;
+static const float FoilDriftPerSecond = 0.12;
+static const float FoilGlintSeconds = 3.0;
+static const float FoilGlintMetres = 2.5;
+// How far the bands push the albedo's colour each way, face on and at a grazing angle.
+static const half FoilTintFacing = 0.3h;
+static const half FoilTintEdge = 0.45h;
+static const half FoilGlow = 0.05h;
+static const half FoilGlintGlow = 0.6h;
+
+// The hue wheel at h, 0 to 1: red, green, blue and back to red.
+half3 TJBakeHue(half h)
+{
+    return saturate(abs(frac(h + half3(0.0h, 2.0h / 3.0h, 1.0h / 3.0h)) * 6.0h - 3.0h) - 1.0h);
+}
+
+// Lays a trading-card foil over this instance by its foil amount: rainbow bands that slide with time and with the angle
+// the surface is seen at, and a glint that climbs the model every few seconds. The bands tint the albedo, as the UI
+// foil multiplies what is under it, so the unit's own colours and markings still read; they grow toward the silhouette.
+// A little of the rainbow is emitted so dark parts shimmer too. Stone dulls it.
+void TJBakeApplyFoil(float3 positionWS, half3 normalWS, half3 viewDirectionWS, inout SurfaceData surfaceData)
+{
+    half foil = TJBAKE_FOIL;
+    UNITY_BRANCH
+    if (foil > 0.0)
+    {
+        foil *= 1.0h - saturate((half)TJBAKE_BLOOD.w);
+        // Measured from the model's own origin, so the bands sit on the body and squad mates do not share one pattern.
+        float3 origin = GetObjectToWorldMatrix()._m03_m13_m23;
+        float3 local = positionWS - origin;
+        half facing = saturate(dot(normalWS, viewDirectionWS));
+        // frac keeps the time small so a long battle does not lose precision.
+        float phase = dot(local, float3(0.45, 0.8, 0.3)) * FoilBandsPerMetre + facing * 0.35 + frac(_Time.y * FoilDriftPerSecond);
+        half3 rainbow = TJBakeHue((half)frac(phase));
+
+        float seed = frac(dot(origin.xz, float2(0.1373, 0.2917)));
+        float height = local.y - (frac(_Time.y / FoilGlintSeconds + seed) * 1.6 - 0.3) * FoilGlintMetres;
+        half glint = exp(-height * height / 0.025);
+
+        half push = lerp(FoilTintEdge, FoilTintFacing, facing) * foil;
+        surfaceData.albedo = saturate(surfaceData.albedo * (1.0h + (rainbow * 2.0h - 1.0h) * push));
+        // The glint takes the band's colour, so it never reads as the white of a hit flash.
+        surfaceData.emission += rainbow * ((FoilGlow + glint * FoilGlintGlow) * foil);
     }
 }
 

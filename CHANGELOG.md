@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `TJBake/Unit` can draw a trading-card foil sheen (Tabletop Tavern IDEA-900). `_UnitFoil` (per instance, 0 to 1) tints
+  the albedo with rainbow bands that sit on the body, slide with time and the view angle and grow toward the
+  silhouette, plus a rainbow glint that climbs the model every 3 s. It goes under the tint and the flash, and stone
+  dulls it. The default 0 draws nothing and skips the work. A rigid prop can take it by drawing with `TJBake/Unit`:
+  with no animation state the shader leaves the mesh as it is.
 - Automatic LODs can keep their seams (Tabletop Tavern IDEA-799). `TJBakeRequest.AutoLodKeepSeams` simplifies each body
   mesh as it is (`TJBakeAutoLod.SimplifyKeepingSeams`): corners split at a UV or normal seam stay split and each kept
   vertex keeps its own UV and normal, and the Mesh LOD level nearest the asked share is taken. Off, the default, bakes as
