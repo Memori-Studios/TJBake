@@ -56,6 +56,7 @@ Shader "TJBake/Unit"
         [HideInInspector] _UnitFlash("Hit flash", Float) = 0
         [HideInInspector] _UnitTint("Tint and its strength", Vector) = (0, 0, 0, 0)
         [HideInInspector] _UnitOutline("Outline colour and width", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _UnitFoil("Foil sheen", Float) = 0
         // The stencil bit (4 or 8) a material whose Outline pass is on marks with its body and its outline steers round. 0
         // marks nothing and draws no outline. Two bits let a host keep a crowd's outlines from cutting a lone unit's.
         [HideInInspector] _UnitSilhouette("Silhouette stencil bit", Float) = 0
@@ -163,7 +164,7 @@ Shader "TJBake/Unit"
                 return o;
             }
 
-            // URP's LitPassFragment with the blood stain applied after the surface setup. No parallax: the shader has no height map.
+            // URP's LitPassFragment with the blood stain, stone, foil, tint and flash applied after the surface setup. No parallax: the shader has no height map.
             void TJBakeForwardFragment(TJBakeVaryings input, out half4 outColor : SV_Target0
             #ifdef _WRITE_RENDERING_LAYERS
                 , out uint outRenderingLayers : SV_Target1
@@ -177,9 +178,6 @@ Shader "TJBake/Unit"
                 InitializeStandardLitSurfaceData(input.lit.uv, surfaceData);
                 TJBakeApplyBlood(input.bindPosOS, input.bindNormalOS, surfaceData);
                 TJBakeApplyStone(surfaceData);
-                // The tint goes on before the flash, so a struck unit still flashes white over it.
-                TJBakeApplyTint(surfaceData);
-                TJBakeApplyFlash(surfaceData);
 
             #ifdef LOD_FADE_CROSSFADE
                 LODFadeCrossFade(input.lit.positionCS);
@@ -188,6 +186,11 @@ Shader "TJBake/Unit"
                 InputData inputData;
                 InitializeInputData(input.lit, surfaceData.normalTS, inputData);
                 SETUP_DEBUG_TEXTURE_DATA(inputData, UNDO_TRANSFORM_TEX(input.lit.uv, _BaseMap));
+
+                // The foil goes under the tint and the tint under the flash, so a status and a hit still read over both.
+                TJBakeApplyFoil(inputData.positionWS, inputData.normalWS, inputData.viewDirectionWS, surfaceData);
+                TJBakeApplyTint(surfaceData);
+                TJBakeApplyFlash(surfaceData);
 
             #if defined(_DBUFFER)
                 ApplyDecalToSurfaceData(input.lit.positionCS, surfaceData, inputData);
