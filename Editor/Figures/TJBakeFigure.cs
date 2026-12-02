@@ -154,7 +154,7 @@ namespace MemoriStudios.TJBake.Editor
         /// takes gave whichever loaded first, before 0.2.22 no loop had a ground speed, and before 0.2.23 a Humanoid clip's
         /// held bones took its own rig's rest (a troll's eyes turned into its head).
         /// </summary>
-        public const string FallsMark = ", falls, named clips, ground speeds, own rest";
+        public const string FallsMark = ", falls, named clips, ground speeds, own rest 2";
 
         /// <summary>Whether a figure's unit.json text comes from a bake older than <see cref="FallsMark"/>, so it should bake again.</summary>
         public static bool HasStillFalls(string manifestText) => !manifestText.Contains(FallsMark);

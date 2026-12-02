@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A Humanoid clip imported from a model file no longer sets bones outside the avatar that it holds still to its own
+  rig's rest: those bones keep the baked rig's rest, for slots posed by `Sample` and by an Animator state alike
+  (`TJBakeClipSampling.Hold`, `Restore`). A troll on goblin clips kept its eyes and brows inside its head (Goblin Hunt
+  GH-866). Toe and finger-tip bones on other rigs move back to their rest the same way. `FallsMark` gains `own rest 2`,
+  so figures bake again.
 - `TJBake/Unit` can draw a trading-card foil sheen (Tabletop Tavern IDEA-900). `_UnitFoil` (per instance, 0 to 1) tints
   the albedo with rainbow bands that sit on the body, slide with time and the view angle and grow toward the
   silhouette, plus a rainbow glint that climbs the model every 3 s. It goes under the tint and the flash, and stone

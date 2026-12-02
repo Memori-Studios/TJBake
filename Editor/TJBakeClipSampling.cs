@@ -78,6 +78,8 @@ namespace MemoriStudios.TJBake.Editor
             var held = new List<(Transform, Vector3, Quaternion, Vector3)>();
             Animator animator = root.GetComponentInChildren<Animator>(true);
             if (clip == null || !clip.humanMotion || animator == null || !animator.isHuman) return held;
+            // Only a clip imported from a model file carries its file's rig; one made in the Editor was keyed for this rig.
+            if (!(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(clip)) is ModelImporter)) return held;
             foreach (string path in StillOutsideAvatar(clip, animator))
             {
                 Transform bone = animator.transform.Find(path);
