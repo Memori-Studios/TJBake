@@ -17,8 +17,10 @@ on ordinary MeshRenderers or on an Entities Graphics batch.
   `ReadManifest(folder, out error)` checks the manifest alone.
 - `TJBakePreviewPlayer`: plays a baked folder on MeshRenderers in edit mode or play mode. Call `LoadFolder(path)` and
   `Play(slot)`; it ticks itself.
-- `TJBakePlayback`: the playback rules for a host of your own, such as an Entities Graphics batch. `Play` starts a slot
-  and `Step` advances it. The state's vectors are what the `TJBake/Unit` shader reads.
+- `TJBakeEntityBuilder` (with Entities): turns a loaded folder into a prefab entity that animates on Entities
+  Graphics. See Play on Entities.
+- `TJBakePlayback`: the playback rules for a host of your own. `Play` starts a slot and `Step` advances it. The
+  state's vectors are what the `TJBake/Unit` shader reads.
 - `TJBakeRagdoll.Record` (Editor): records a death clip. See Record a ragdoll death.
 
 ## What you get
@@ -61,6 +63,67 @@ It can add a LOD2 as well: `AutoLod2Vertices` (about how many vertices each vari
 `AutoLod2Switch` (its screen height). `AutoLod2Folds` names bones whose weights move to their nearest kept parent, such
 as `TJBakeFigure.FoldsFar` for a Synty rig, and each LOD2 vertex keeps its two strongest bones. `AutoLodKeepSeams` simplifies a textured or
 atlas mesh as it is, keeping its UV and normal seams, instead of colouring each new triangle with one UV.
+
+## Play on Entities
+
+With `com.unity.entities` and `com.unity.entities.graphics` (1.3 or later) in the project, the package adds the
+`MemoriStudios.TJBake.Entities` assembly. Without them it is left out and nothing else changes.
+
+Load the folder at runtime, then build a prefab entity from it. Loading makes meshes, textures and materials in
+memory, which a subscene bake cannot save, so a `Baker` cannot do this step.
+
+```csharp
+using System.Collections.Generic;
+using MemoriStudios.TJBake;
+using MemoriStudios.TJBake.Entities;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+using UnityEngine;
+
+public class SpawnBakedUnits : MonoBehaviour
+{
+    TJBakeEntityHandle _handle;
+
+    void Start()
+    {
+        EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
+        var owned = new List<Object>();
+        TJBakeVisual visual = TJBakeVisualLoader.Load(Application.streamingAssetsPath + "/Knight", owned);
+        _handle = TJBakeEntityBuilder.Build(em, visual);
+        _handle.OwnedObjects.AddRange(owned);
+
+        for (int i = 0; i < 100; i++)
+        {
+            Entity knight = TJBakeEntityBuilder.Spawn(em, _handle.Prefab);
+            em.SetComponentData(knight, LocalTransform.FromPosition(new float3(i % 10, 0, i / 10) * 2f));
+            TJBakeControl control = em.GetComponentData<TJBakeControl>(knight);
+            control.Slot = 2;
+            control.StartNormalizedTime = UnityEngine.Random.value;
+            em.SetComponentData(knight, control);
+        }
+    }
+
+    void OnDestroy()
+    {
+        if (World.DefaultGameObjectInjectionWorld != null) _handle?.Dispose(World.DefaultGameObjectInjectionWorld.EntityManager);
+    }
+}
+```
+
+- **What to play** is `TJBakeControl` on the spawned root: `Slot`, `TransitionSeconds`, `StartNormalizedTime` (where
+  a loop starts, so a crowd does not walk in step), `Speed`, `IdleSlot` and `ReturnBlendSeconds`. Writing the slot that
+  already plays does nothing; set `TJBakeRestart.Value` to play it again from the start. When a one-shot hands back to
+  idle, playback writes `IdleSlot` into `Slot`.
+- **What plays** is `TJBakeAnimState.Playback`. Read it; `TJBakePlaybackSystem` owns it.
+- **Props** ride their anchors as child entities with `TJBakeAttachmentFollower` and `TJBakeRole`.
+- **Variants** are one prefab each: `Build(em, visual, variant)`.
+- **A rider** is built with its mount. `Spawn` seats a copy on the mount's saddle prop; `em.Instantiate` alone leaves
+  it off, for a game that seats riders its own way (`TJBakeRiderPrefab` names the rider prefab).
+- **Your own components on props:** `TJBakeEntityOptions.AttachmentBuilt` runs once per prop with the entity that
+  carries its mesh, its role and its tag. `MeshOnChild` puts a prop's mesh one level below its follower.
+- **Clean up** with `TJBakeEntityHandle.Dispose(em)` while the world exists. It destroys the prefabs, unregisters the
+  meshes and materials, frees the anchor data and destroys `OwnedObjects`.
 
 ## Record a ragdoll death
 

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in
+  the project, the `MemoriStudios.TJBake.Entities` assembly builds a loaded folder into a prefab entity
+  (`TJBakeEntityBuilder.Build`) that animates on Entities Graphics: Burst playback, the shader's per-instance rows,
+  props on their anchors, LOD groups, animation-wide render bounds and a rider that `Spawn` seats on the saddle.
+  `TJBakeControl` says what to play and `TJBakeEntityHandle.Dispose` frees it all. Without Entities the assembly is
+  left out. Checked against Entities 1.4 and 6.6.
+- One copy of the playback rules. `TJBakePlayback.Play` and `Step` also take any `ITJBakeClips` (unmanaged
+  `TJBakeClip` slots), which the Entities host plays through Burst. `Step` takes a speed, which scales the clips and
+  not the blend, and a return blend time. A one-shot now hands back to idle before the frame's blend is worked out,
+  so the hand-back frame already shows the idle blending in.
+
 ## [0.2.23] - 2026-12-02
 
 - A Humanoid clip imported from a model file no longer sets bones outside the avatar that it holds still to its own

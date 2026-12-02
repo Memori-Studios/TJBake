@@ -1,0 +1,41 @@
+{
+    "name": "MemoriStudios.TJBake.Tests.Entities",
+    "rootNamespace": "MemoriStudios.TJBake.Tests",
+    "references": [
+        "MemoriStudios.TJBake",
+        "MemoriStudios.TJBake.Entities",
+        "Unity.Entities",
+        "Unity.Collections",
+        "Unity.Mathematics",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "TJBAKE_ENTITIES",
+        "TJBAKE_ENTITIES_GRAPHICS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.entities",
+            "expression": "1.3.0",
+            "define": "TJBAKE_ENTITIES"
+        },
+        {
+            "name": "com.unity.entities.graphics",
+            "expression": "1.3.0",
+            "define": "TJBAKE_ENTITIES_GRAPHICS"
+        }
+    ],
+    "noEngineReferences": false
+}
