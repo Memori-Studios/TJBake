@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-02
+
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in
   the project, the `MemoriStudios.TJBake.Entities` assembly builds a loaded folder into a prefab entity
   (`TJBakeEntityBuilder.Build`) that animates on Entities Graphics: Burst playback, the shader's per-instance rows,
