@@ -149,11 +149,12 @@ namespace MemoriStudios.TJBake.Editor
         #region Output
         /// <summary>
         /// The mark <see cref="Write"/> adds to a bake's baker name: its falls move, <see cref="LoadClip"/> picked each
-        /// clip by name and its loops carry their ground speed. A figure baked before tjbake 0.2.22 lacks it: before 0.2.18
-        /// every fall held one still pose, before 0.2.20 a file with several takes gave whichever loaded first, and before
-        /// 0.2.22 no loop had a ground speed.
+        /// clip by name, its loops carry their ground speed and its bones outside the avatar keep their own rest. A figure
+        /// baked before tjbake 0.2.23 lacks it: before 0.2.18 every fall held one still pose, before 0.2.20 a file with several
+        /// takes gave whichever loaded first, before 0.2.22 no loop had a ground speed, and before 0.2.23 a Humanoid clip's
+        /// held bones took its own rig's rest (a troll's eyes turned into its head).
         /// </summary>
-        public const string FallsMark = ", falls, named clips, ground speeds";
+        public const string FallsMark = ", falls, named clips, ground speeds, own rest";
 
         /// <summary>Whether a figure's unit.json text comes from a bake older than <see cref="FallsMark"/>, so it should bake again.</summary>
         public static bool HasStillFalls(string manifestText) => !manifestText.Contains(FallsMark);

@@ -12,9 +12,16 @@ namespace MemoriStudios.TJBake.Editor
     /// </summary>
     public static class TJBakeClipSampling
     {
+        private static readonly Dictionary<(AnimationClip, Avatar), string[]> StillPaths = new();
+
         public static void Sample(AnimationClip clip, GameObject root, float time)
         {
             Animator animator = root.GetComponent<Animator>();
+            if (clip.humanMotion && animator != null && animator.isHuman)
+            {
+                SampleHumanoid(clip, animator, time);
+                return;
+            }
             if (clip.humanMotion || animator == null || !animator.isHuman)
             {
                 clip.SampleAnimation(root, time);
@@ -63,5 +70,54 @@ namespace MemoriStudios.TJBake.Editor
                 rotation.Key.localRotation = new Quaternion(q.x, q.y, q.z, q.w);
             }
         }
+
+        #region Humanoid clips
+        // A Humanoid clip's Transform curves set bones outside the avatar to the local pose of the rig it was made on. A
+        // bone they hold still gets only that rig's rest, which turns another rig's bone (its eyes into its head), so it keeps its own.
+        private static void SampleHumanoid(AnimationClip clip, Animator animator, float time)
+        {
+            var held = new List<(Transform bone, Vector3 position, Quaternion rotation, Vector3 scale)>();
+            foreach (string path in StillOutsideAvatar(clip, animator))
+            {
+                Transform bone = animator.transform.Find(path);
+                if (bone != null) held.Add((bone, bone.localPosition, bone.localRotation, bone.localScale));
+            }
+            clip.SampleAnimation(animator.gameObject, time);
+            foreach ((Transform bone, Vector3 position, Quaternion rotation, Vector3 scale) in held)
+            {
+                bone.localPosition = position;
+                bone.localRotation = rotation;
+                bone.localScale = scale;
+            }
+        }
+
+        // The paths of the bones the avatar does not map whose every Transform curve in the clip keeps one value.
+        private static string[] StillOutsideAvatar(AnimationClip clip, Animator animator)
+        {
+            if (StillPaths.TryGetValue((clip, animator.avatar), out string[] cached)) return cached;
+            var human = new HashSet<string>();
+            foreach (HumanBone bone in animator.avatar.humanDescription.human) human.Add(bone.boneName);
+            var still = new Dictionary<string, bool>();
+            foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (binding.type != typeof(Transform) || string.IsNullOrEmpty(binding.path)) continue;
+                string name = binding.path.Substring(binding.path.LastIndexOf('/') + 1);
+                if (human.Contains(name)) continue;
+                bool flat = IsFlat(AnimationUtility.GetEditorCurve(clip, binding));
+                still[binding.path] = (!still.TryGetValue(binding.path, out bool before) || before) && flat;
+            }
+            var paths = new List<string>();
+            foreach (KeyValuePair<string, bool> bone in still) if (bone.Value) paths.Add(bone.Key);
+            return StillPaths[(clip, animator.avatar)] = paths.ToArray();
+        }
+
+        private static bool IsFlat(AnimationCurve curve)
+        {
+            Keyframe[] keys = curve.keys;
+            for (int k = 1; k < keys.Length; k++)
+                if (Mathf.Abs(keys[k].value - keys[0].value) > 1e-4f) return false;
+            return true;
+        }
+        #endregion
     }
 }
