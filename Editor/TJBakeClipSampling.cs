@@ -17,11 +17,6 @@ namespace MemoriStudios.TJBake.Editor
         public static void Sample(AnimationClip clip, GameObject root, float time)
         {
             Animator animator = root.GetComponent<Animator>();
-            if (clip.humanMotion && animator != null && animator.isHuman)
-            {
-                SampleHumanoid(clip, animator, time);
-                return;
-            }
             if (clip.humanMotion || animator == null || !animator.isHuman)
             {
                 clip.SampleAnimation(root, time);
@@ -72,17 +67,27 @@ namespace MemoriStudios.TJBake.Editor
         }
 
         #region Humanoid clips
-        // A Humanoid clip's Transform curves set bones outside the avatar to the local pose of the rig it was made on. A
-        // bone they hold still gets only that rig's rest, which turns another rig's bone (its eyes into its head), so it keeps its own.
-        private static void SampleHumanoid(AnimationClip clip, Animator animator, float time)
+        /// <summary>
+        /// The bones a Humanoid clip would move from the root's rest for no reason, with their pose now, for <see cref="Restore"/>
+        /// after the frame is posed. The clip's Transform curves set bones outside the avatar to the local pose of the rig it
+        /// was made on; a bone they hold still gets only that rig's rest, which turns another rig's bone (a troll's eyes
+        /// into its head), so it keeps its own.
+        /// </summary>
+        public static List<(Transform bone, Vector3 position, Quaternion rotation, Vector3 scale)> Hold(AnimationClip clip, GameObject root)
         {
-            var held = new List<(Transform bone, Vector3 position, Quaternion rotation, Vector3 scale)>();
+            var held = new List<(Transform, Vector3, Quaternion, Vector3)>();
+            Animator animator = root.GetComponentInChildren<Animator>(true);
+            if (clip == null || !clip.humanMotion || animator == null || !animator.isHuman) return held;
             foreach (string path in StillOutsideAvatar(clip, animator))
             {
                 Transform bone = animator.transform.Find(path);
                 if (bone != null) held.Add((bone, bone.localPosition, bone.localRotation, bone.localScale));
             }
-            clip.SampleAnimation(animator.gameObject, time);
+            return held;
+        }
+
+        public static void Restore(List<(Transform bone, Vector3 position, Quaternion rotation, Vector3 scale)> held)
+        {
             foreach ((Transform bone, Vector3 position, Quaternion rotation, Vector3 scale) in held)
             {
                 bone.localPosition = position;

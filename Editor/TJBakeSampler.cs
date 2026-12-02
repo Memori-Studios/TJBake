@@ -416,6 +416,8 @@ namespace MemoriStudios.TJBake.Editor
                 bool loop = r.Slots[s].Loop;
                 Step(progress, $"sampling slot {s + 1} of {r.Slots.Count} ({r.Slots[s].Name})", 0.05f + 0.8f * frame / totalFrames);
                 rest.Restore();
+                var held = TJBakeClipSampling.Hold(clip, r.Root);
+                foreach (GameObject lodRoot in r.LodRoots) held.AddRange(TJBakeClipSampling.Hold(clip, lodRoot));
                 float3[] footAt = loop ? new float3[frameCounts[s] * feet.Count] : null;
                 for (int f = 0; f < frameCounts[s]; f++, frame++)
                 {
@@ -428,6 +430,7 @@ namespace MemoriStudios.TJBake.Editor
                         r.Root.transform.SetPositionAndRotation(rootPosition, rootRotation);
                     }
                     foreach (GameObject lodRoot in r.LodRoots) TJBakeClipSampling.Sample(clip, lodRoot, t);
+                    TJBakeClipSampling.Restore(held);
                     for (int b = 0; b < boneCount; b++)
                     {
                         boneWorld[b] = scale * rootInv * skeleton.Bones[b].localToWorldMatrix;
