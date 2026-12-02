@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.2.23] - 2026-12-02
+
 - A Humanoid clip imported from a model file no longer sets bones outside the avatar that it holds still to its own
   rig's rest: those bones keep the baked rig's rest, for slots posed by `Sample` and by an Animator state alike
   (`TJBakeClipSampling.Hold`, `Restore`). A troll on goblin clips kept its eyes and brows inside its head (Goblin Hunt
