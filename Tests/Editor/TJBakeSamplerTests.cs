@@ -19,6 +19,8 @@ namespace MemoriStudios.TJBake.Tests
         private string _dir;
         private readonly List<UnityEngine.Object> _objects = new();
 
+        internal string Dir => _dir;
+
         [SetUp]
         public void SetUp()
         {
@@ -35,7 +37,7 @@ namespace MemoriStudios.TJBake.Tests
         }
 
         #region Rig
-        private GameObject Rig(out Transform bone1, out AnimationClip clip)
+        internal GameObject Rig(out Transform bone1, out AnimationClip clip)
         {
             var root = Track(new GameObject("Rig"));
             var bone0 = new GameObject("Bone0").transform;
@@ -73,7 +75,7 @@ namespace MemoriStudios.TJBake.Tests
 
         private T Track<T>(T o) where T : UnityEngine.Object { _objects.Add(o); return o; }
 
-        private TJBakeRequest RiderRequest(GameObject root, AnimationClip clip, Transform anchorBone)
+        internal TJBakeRequest RiderRequest(GameObject root, AnimationClip clip, Transform anchorBone)
         {
             var r = new TJBakeRequest { UnitName = "Test", IsRider = true, OutputFolder = _dir, Root = root, Fps = 30 };
             r.Slots.Add(new TJBakeSlotRequest { Name = "idle", Clip = clip, Loop = true });

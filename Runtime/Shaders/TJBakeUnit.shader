@@ -82,6 +82,7 @@ Shader "TJBake/Unit"
             #pragma target 4.5
             #pragma vertex TJBakeForwardVertex
             #pragma fragment TJBakeForwardFragment
+            #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _RECEIVE_SHADOWS_OFF
@@ -230,6 +231,7 @@ Shader "TJBake/Unit"
             #pragma target 4.5
             #pragma vertex TJBakeOutlineVertex
             #pragma fragment TJBakeOutlineFragment
+            #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
 
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
@@ -303,6 +305,7 @@ Shader "TJBake/Unit"
             #pragma target 4.5
             #pragma vertex TJBakeShadowVertex
             #pragma fragment ShadowPassFragment
+            #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
 
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -361,6 +364,7 @@ Shader "TJBake/Unit"
             #pragma target 4.5
             #pragma vertex TJBakeDepthVertex
             #pragma fragment DepthOnlyFragment
+            #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
 
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma multi_compile_instancing
@@ -407,6 +411,7 @@ Shader "TJBake/Unit"
             #pragma target 4.5
             #pragma vertex TJBakeDepthNormalsVertex
             #pragma fragment DepthNormalsFragment
+            #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local_fragment _ALPHATEST_ON

@@ -12,6 +12,7 @@
               GameObject baseline.
     fixed     TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
     passes    baseline, then SSAO and the outline pass both off: the cost of skinning alone.
+    packed    baseline with bones packed into 2 texels at load. A -Compare player built before the switch ignores it.
 
 .EXAMPLE
   pwsh -File run-bench.ps1 -Suite diagnose
@@ -21,7 +22,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'packed')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -60,6 +61,7 @@ $runs = switch ($Suite) {
     'baseline' { , @() }
     'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
     'fixed'    { , @('-bench-mode', 'fixed') }
+    'packed'   { , @('-bench-bones', 'packed') }
     'diagnose' {
         @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')

@@ -50,12 +50,14 @@ namespace TJBakeBench
 
         public int Count => _units.Length;
         public int VerticesPerUnit { get; }
+        public bool BonesPacked { get; }
 
-        public TJBakeCrowd(string folder, bool outlinePass)
+        public TJBakeCrowd(string folder, bool outlinePass, bool packBones)
         {
             _em = World.DefaultGameObjectInjectionWorld.EntityManager;
             var owned = new List<Object>();
-            TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned);
+            TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned, packBones: packBones);
+            BonesPacked = visual.BonesPacked;
             if (!outlinePass)
                 foreach (Material m in visual.SkinnedMaterials) m.SetShaderPassEnabled("UniversalForwardOnly", false);
             _handle = TJBakeEntityBuilder.Build(_em, visual);

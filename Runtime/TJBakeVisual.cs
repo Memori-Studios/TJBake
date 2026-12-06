@@ -32,8 +32,11 @@ namespace MemoriStudios.TJBake
         public int FrameCount;
         public float Fps;
         public List<TJBakeSlot> Slots = new();
-        // RGBAHalf, width BoneCount * 3, height FrameCount, point sampled.
+        // RGBAHalf, width BoneCount * 3, height FrameCount, point sampled. Packed, the width is BoneCount * 2.
         public Texture2D BoneTexture;
+        // True when the loader was asked to pack the bones and every bone could: the skinned materials then carry
+        // TJBakeBonePacking.Keyword, and a material of the host's own on this texture needs it too.
+        public bool BonesPacked;
         public List<string> AnchorNames = new();
         // Frame-major: index = frame * AnchorCount + anchor. Empty when there are no anchors.
         public float3x4[] AnchorMatrices = System.Array.Empty<float3x4>();

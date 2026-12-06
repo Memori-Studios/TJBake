@@ -453,7 +453,11 @@ namespace MemoriStudios.TJBake.Editor
             }
             rest.Restore();
             Step(progress, "writing animation", 0.85f);
-            AnimBin.Write(Path.Combine(r.OutputFolder, "anim.bin"), boneCount, totalFrames, matrices);
+            string animPath = Path.Combine(r.OutputFolder, "anim.bin");
+            AnimBin.Write(animPath, boneCount, totalFrames, matrices);
+            // Judged from the file, as the loader will judge it.
+            if (TJBakeBonePacking.Pack(AnimBin.Read(File.ReadAllBytes(animPath), out _, out _), out int unpackable) == null)
+                report.AppendLine($"  bone {skeleton.Bones[unpackable % boneCount].name} is scaled unevenly or mirrored at frame {unpackable / boneCount}: a host that packs bones into 2 texels draws this visual from its matrices instead");
             if (anchorNames.Count > 0) AnchorsBin.Write(Path.Combine(r.OutputFolder, "anchors.bin"), anchorNames.Count, totalFrames, anchorMatrices);
 
             // Materials, meshes, props, manifest.

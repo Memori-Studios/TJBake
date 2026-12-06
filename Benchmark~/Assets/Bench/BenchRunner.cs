@@ -53,8 +53,10 @@ namespace TJBakeBench
             _crowd = _options.Host switch
             {
                 "gameobject" => new GameObjectCrowd(Resources.Load<GameObject>("FigureGameObject")),
-                _ => new TJBakeCrowd(Path.Combine(Application.streamingAssetsPath, BakeFolder, _options.Lod == "auto" ? "FigureLod" : "Figure"), _options.OutlinePass),
+                _ => new TJBakeCrowd(Path.Combine(Application.streamingAssetsPath, BakeFolder, _options.Lod == "auto" ? "FigureLod" : "Figure"), _options.OutlinePass, _options.PackedBones),
             };
+            // The CSV has no column for it and a player built before the switch ignores it, so the label says it took.
+            if (_crowd is TJBakeCrowd { BonesPacked: true }) _options.Label = (_options.Label + " bones=packed").Trim();
             Debug.Log($"[bench] {_options.Describe()} screen={Screen.width}x{Screen.height} scale={_options.RenderScale} out={_csvPath}");
             StartCoroutine(_options.Mode == "fixed" ? Fixed() : Ramp());
         }

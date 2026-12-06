@@ -19,6 +19,8 @@ namespace TJBakeBench
         public bool Move = true;
         // none: LOD0 only, as the video ran. auto: the bake's automatic LOD1 and LOD2.
         public string Lod = "none";
+        // The loader packs each bone into 2 texels instead of 3 (-bench-bones packed).
+        public bool PackedBones;
         // Multiplies the screen's resolution through URP's render scale: 1.25 on a 3072x1728 screen renders 3840x2160.
         public float RenderScale = 1f;
         public int Max = 80000;
@@ -51,6 +53,7 @@ namespace TJBakeBench
                     case "-bench-outlinepass": o.OutlinePass = On(value); break;
                     case "-bench-still": o.Move = false; break;
                     case "-bench-lod": o.Lod = value.ToLowerInvariant(); break;
+                    case "-bench-bones": o.PackedBones = value.ToLowerInvariant() == "packed"; break;
                     case "-bench-renderscale": o.RenderScale = float.Parse(value, CultureInfo.InvariantCulture); break;
                     case "-bench-max": o.Max = int.Parse(value, CultureInfo.InvariantCulture); break;
                     case "-bench-out": o.Out = value; break;
@@ -64,7 +67,7 @@ namespace TJBakeBench
         private static bool On(string value) => value != "off" && value != "0" && value != "false";
 
         public string Describe() =>
-            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} ssao={OnOff(Ssao)} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}";
+            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} ssao={OnOff(Ssao)} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)} bones={(PackedBones ? "packed" : "matrix")}";
 
         private static string OnOff(bool b) => b ? "on" : "off";
     }
