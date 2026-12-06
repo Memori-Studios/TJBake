@@ -25,6 +25,13 @@
 - `TJBake/Unit`'s DepthNormals pre-pass (what SSAO asks URP for) no longer declares a tangent input without a normal
   map (#8). The picture is the same. The pass costs by the vertices it draws, not by its skinning: skinning it with one
   bone gained nothing, so no fewer-bones option was added. See the benchmark's README.
+- Bones can load packed into 2 texels instead of 3 (#4). `TJBakeVisualLoader.Load(..., packBones: true)` turns each
+  bone's 3x4 matrix into a rotation quaternion and a translation with a uniform scale (`TJBakeBonePacking`), and its
+  skinned materials turn on `TJBake/Unit`'s `_TJBAKE_PACKED_BONES` keyword, which reads them: 16 texel loads a
+  vertex instead of 24, and a bone texture a third smaller. Off, the default, loads and draws as before. The files
+  are unchanged; packing happens at load. A visual with a bone scaled unevenly, sheared or mirrored keeps its matrices
+  (`TJBakeVisual.BonesPacked` says which a visual got), and the bake's report names the first such bone. Each packed
+  bone becomes its matrix again before any blend, so the only difference is the quaternion's half-float rounding.
 
 ## [0.3.0] - 2026-12-02
 

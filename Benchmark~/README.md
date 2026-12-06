@@ -38,7 +38,7 @@ Player switches, for a single run: `-bench-host tjbake|gameobject`, `-bench-mode
 1000,5000`, `-bench-shadows off`, `-bench-shadowpass off`, `-bench-shadowdist <m>`, `-bench-unitshadowoff`,
 `-bench-ssao off|afteropaque` (`afteropaque`: SSAO from depth after the opaques, so URP runs no pre-pass),
 `-bench-outlinepass off`, `-bench-still`, `-bench-lod auto|one` (`one`: the LODs on each unit's root entity),
-`-bench-renderscale <x>`, `-bench-out <csv>`, `-bench-label <text>`, `-bench-shot <png>` (an off-screen picture of the first step).
+`-bench-bones packed` (2 texels a bone), `-bench-renderscale <x>`, `-bench-out <csv>`, `-bench-label <text>`, `-bench-shot <png>` (an off-screen picture of the first step).
 
 ## Reading the numbers
 

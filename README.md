@@ -14,7 +14,8 @@ on ordinary MeshRenderers or on an Entities Graphics batch.
   into a folder of files. See Bake a character.
 - `TJBakeVisualLoader.Load(folder, owned)`: loads a baked folder into meshes, textures and materials that the caller
   owns. Every count and offset is bounds-checked, and a damaged or hostile file is refused with one clear message.
-  `ReadManifest(folder, out error)` checks the manifest alone.
+  `ReadManifest(folder, out error)` checks the manifest alone. `packBones: true` packs each bone into 2 texels
+  instead of 3 for fewer texel loads a vertex. See Packed bones.
 - `TJBakePreviewPlayer`: plays a baked folder on MeshRenderers in edit mode or play mode. Call `LoadFolder(path)` and
   `Play(slot)`; it ticks itself.
 - `TJBakeEntityBuilder` (with Entities): turns a loaded folder into a prefab entity that animates on Entities
@@ -142,6 +143,20 @@ public class SpawnBakedUnits : MonoBehaviour
   `ShadowCaster` draw (`ShadowCastingMode.Off`) instead of collapsing vertices in the shader with `_UnitShadowOff`.
 - **Clean up** with `TJBakeEntityHandle.Dispose(em)` while the world exists. It destroys the prefabs, unregisters the
   meshes and materials, frees the anchor data and destroys `OwnedObjects`.
+
+## Packed bones
+
+A bone is a 3x4 matrix in 3 texels, and each vertex loads up to 8 bones a frame, twice that in a crossfade.
+`TJBakeVisualLoader.Load(folder, owned, packBones: true)` packs every bone into 2 texels at load, a rotation
+quaternion and a translation with a uniform scale, and turns on the `_TJBAKE_PACKED_BONES` keyword of the visual's
+skinned materials so `TJBake/Unit` reads them. The files on disk are the same either way.
+
+- It is off unless you ask. Packed bones draw the same pose to within the quaternion's half-float rounding: a vertex
+  a metre from the model's origin moves about 0.25 mm on average, 0.8 mm at worst.
+- A bone scaled unevenly, sheared or mirrored can't pack. Its visual keeps its matrices and draws as before;
+  `TJBakeVisual.BonesPacked` says which a visual got, and the bake's report names the first such bone.
+- A material of your own on a packed visual's `BoneTexture` needs `TJBakeBonePacking.Keyword` enabled. A copy of one
+  of the visual's skinned materials already has it.
 
 ## Record a ragdoll death
 

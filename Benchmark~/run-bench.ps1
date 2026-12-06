@@ -16,6 +16,7 @@
     skip-passes side-by-side pairs for opt-in pass skipping: baseline vs outline pass off, and _UnitShadowOff vs shadow pass off at 500 m shadow distance.
     lod         automatic LODs, an entity per LOD: here the CPU side limits the crowd, not the GPU.
     lodone      automatic LODs drawn from each unit's root entity (TJBakeEntityOptions.LodsOnRoot).
+    packed      baseline with bones packed into 2 texels at load. A -Compare player built before the switch ignores it.
     after       the improvements one at a time, then all together: default, outline pass off, SSAO with no pre-pass,
                 automatic LODs, LODs on the root entity, and all of them.
 
@@ -27,7 +28,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'prepass', 'skip-passes', 'lod', 'lodone', 'after')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'prepass', 'skip-passes', 'lod', 'lodone', 'packed', 'after')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -79,6 +80,7 @@ $runs = @{
     fixed         = @(, @('-bench-mode', 'fixed'))
     lod           = @(, @('-bench-lod', 'auto'))
     lodone        = @(, @('-bench-lod', 'one'))
+    packed        = @(, @('-bench-bones', 'packed'))
     after         = @(@(), @('-bench-outlinepass', 'off'), @('-bench-ssao', 'afteropaque'), @('-bench-lod', 'auto'), @('-bench-lod', 'one'),
         @('-bench-outlinepass', 'off', '-bench-ssao', 'afteropaque', '-bench-lod', 'one'))
     diagnose      = @(

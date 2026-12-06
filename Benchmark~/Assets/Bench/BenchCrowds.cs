@@ -50,12 +50,14 @@ namespace TJBakeBench
 
         public int Count => _units.Length;
         public int VerticesPerUnit { get; }
+        public bool BonesPacked { get; }
 
-        public TJBakeCrowd(string folder, bool outlinePass, bool shadowPass, bool lodsOnRoot)
+        public TJBakeCrowd(string folder, bool outlinePass, bool shadowPass, bool lodsOnRoot, bool packBones)
         {
             _em = World.DefaultGameObjectInjectionWorld.EntityManager;
             var owned = new List<Object>();
-            TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned);
+            TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned, packBones: packBones);
+            BonesPacked = visual.BonesPacked;
             if (!outlinePass) visual.SetOutlinePassEnabled(false);
             var options = new TJBakeEntityOptions { CastShadows = shadowPass, LodsOnRoot = lodsOnRoot };
             _handle = TJBakeEntityBuilder.Build(_em, visual, options: options);
