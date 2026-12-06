@@ -12,6 +12,7 @@
               GameObject baseline.
     fixed       TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
     passes      baseline, then SSAO and the outline pass both off: the cost of skinning alone.
+    prepass     baseline, then SSAO with no pre-pass (from depth, after the opaques), then SSAO off.
     skip-passes side-by-side pairs for opt-in pass skipping: baseline vs outline pass off, and _UnitShadowOff vs shadow pass off at 500 m shadow distance.
     lod         automatic LODs, an entity per LOD: here the CPU side limits the crowd, not the GPU.
     lodone      automatic LODs drawn from each unit's root entity (TJBakeEntityOptions.LodsOnRoot).
@@ -24,7 +25,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'skip-passes', 'lod', 'lodone')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'prepass', 'skip-passes', 'lod', 'lodone')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -34,6 +35,8 @@ param(
     [int]$Repeat = 1,
     [int]$IdleMinutes = 10,
     [string]$Label = '',
+    # A folder: each run saves a picture of its first step there, named after its player and switches.
+    [string]$Shot = '',
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -64,6 +67,7 @@ $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Da
 $runs = @{
     baseline      = @(, @())
     passes        = @(@(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off'))
+    prepass       = @(@(), @('-bench-ssao', 'afteropaque'), @('-bench-ssao', 'off'))
     'skip-passes' = @(
         @(),
         @('-bench-outlinepass', 'off'),
@@ -116,6 +120,11 @@ foreach ($n in 1..([math]::Max($Repeat, 1))) {
         if ($extra -notcontains '-bench-renderscale') { $playerArgs += @('-bench-renderscale', [string]$RenderScale) }
         # A -Compare player from before LodsOnRoot has no "one": it runs the same LODs the stock way.
         $playerArgs += if ($player -ne $Exe) { @($extra | ForEach-Object { if ($_ -eq 'one') { 'auto' } else { $_ } }) } else { $extra }
+        if ($Shot) {
+            New-Item -ItemType Directory -Force $Shot | Out-Null
+            $shotName = ((@(Split-Path (Split-Path $player -Parent) -Leaf) + $extra) -join '') -replace '-bench', ''
+            $playerArgs += @('-bench-shot', "`"$(Join-Path (Resolve-Path $Shot) "$shotName.png")`"")
+        }
         Write-Host "Run: $($extra -join ' ') $which"
         # This run's rows are the ones after those already in the file: timestamps are whole seconds, and the previous
         # run's last rows can share this run's first second.

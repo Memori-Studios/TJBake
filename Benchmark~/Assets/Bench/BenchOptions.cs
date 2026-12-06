@@ -20,6 +20,8 @@ namespace TJBakeBench
         // True sets the shader global _UnitShadowOff = 1 (the old vertex-collapse path, for comparing against ShadowPass = false).
         public bool UnitShadowOff;
         public bool Ssao = true;
+        // SSAO from depth alone, drawn after the opaques: URP then runs no pre-pass at all. A host's renderer setting.
+        public bool SsaoAfterOpaque;
         public bool OutlinePass = true;
         public bool Move = true;
         // none: LOD0 only, as the video ran. auto: the bake's automatic LOD1 and LOD2. one: those, all drawn from the
@@ -56,7 +58,7 @@ namespace TJBakeBench
                     case "-bench-shadowpass": o.ShadowPass = On(value); break;
                     case "-bench-shadowdist": o.ShadowDistance = float.Parse(value, CultureInfo.InvariantCulture); break;
                     case "-bench-unitshadowoff": o.UnitShadowOff = string.IsNullOrEmpty(value) || On(value); break;
-                    case "-bench-ssao": o.Ssao = On(value); break;
+                    case "-bench-ssao": o.Ssao = On(value); o.SsaoAfterOpaque = value == "afteropaque"; break;
                     case "-bench-outlinepass": o.OutlinePass = On(value); break;
                     case "-bench-still": o.Move = false; break;
                     case "-bench-lod": o.Lod = value.ToLowerInvariant(); break;
@@ -73,9 +75,11 @@ namespace TJBakeBench
         private static bool On(string value) => value != "off" && value != "0" && value != "false";
 
         public string Describe() =>
-            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} shadowpass={OnOff(ShadowPass)} ssao={OnOff(Ssao)} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}"
+            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} shadowpass={OnOff(ShadowPass)} ssao={SsaoName} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}"
             + (ShadowDistance > 0f ? $" shadowdist={ShadowDistance.ToString("0.#", CultureInfo.InvariantCulture)}" : "")
             + (UnitShadowOff ? " unitshadowoff=on" : "");
+
+        public string SsaoName => SsaoAfterOpaque ? "afteropaque" : OnOff(Ssao);
 
         private static string OnOff(bool b) => b ? "on" : "off";
     }

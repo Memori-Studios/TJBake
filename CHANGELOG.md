@@ -22,6 +22,9 @@
   distance rule, measured from the main camera or from the `TJBakeLodView` singleton, so every camera and the
   shadows show that one view's LOD. Variants with several meshes in a LOD are built as before.
 - Benchmark: `-bench-lod one` and the `lod` and `lodone` suites.
+- `TJBake/Unit`'s DepthNormals pre-pass (what SSAO asks URP for) no longer declares a tangent input without a normal
+  map (#8). The picture is the same. The pass costs by the vertices it draws, not by its skinning: skinning it with one
+  bone gained nothing, so no fewer-bones option was added. See the benchmark's README.
 
 ## [0.3.0] - 2026-12-02
 

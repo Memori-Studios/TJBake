@@ -36,7 +36,8 @@ The folder ends in `~`, so a project that installs TJBake never imports it.
 
 Player switches, for a single run: `-bench-host tjbake|gameobject`, `-bench-mode ramp|fixed`, `-bench-counts
 1000,5000`, `-bench-shadows off`, `-bench-shadowpass off`, `-bench-shadowdist <m>`, `-bench-unitshadowoff`,
-`-bench-ssao off`, `-bench-outlinepass off`, `-bench-still`, `-bench-lod auto|one` (`one`: the LODs on each unit's root entity),
+`-bench-ssao off|afteropaque` (`afteropaque`: SSAO from depth after the opaques, so URP runs no pre-pass),
+`-bench-outlinepass off`, `-bench-still`, `-bench-lod auto|one` (`one`: the LODs on each unit's root entity),
 `-bench-renderscale <x>`, `-bench-out <csv>`, `-bench-label <text>`, `-bench-shot <png>` (an off-screen picture of the first step).
 
 ## Reading the numbers
@@ -74,6 +75,29 @@ SSAO and the outline pass both off, alternated with the baseline in a later, bus
   GPU.
 - The GameObject baseline here (4,780) is 2.5 times the video's (1,900); TJBake here (16,490) is about half the
   video's (31,000). The video's zombie likely has far fewer vertices, and the outline pass is TJBake's alone.
+
+### 2026-12-06, Mewtwo: the depth-normals pre-pass ([#8](https://github.com/Memori-Studios/TJBake/issues/8))
+
+One suite, side by side, twice, 1 to 3 other Editors open. Every run was GPU-bound (19.4 ms of a 19.4 ms frame at
+20,250 units). The fewer-bones runs used a trial shader switch that was not kept.
+
+| Run | N60 (fitted) | ms per 1000 units |
+| --- | ---: | ---: |
+| Baseline | 17,330 and 17,280 | 0.928 and 0.932 |
+| Pre-pass skinned with each vertex's 2 strongest bones | 15,570 and 17,290 | 1.083 and 0.931 |
+| Pre-pass skinned with 1 bone | 17,250 and 17,330 | 0.933 and 0.929 |
+| SSAO from depth, after the opaques (`-bench-ssao afteropaque`) | 25,300 and 25,290 | 0.634 and 0.635 |
+| SSAO off | 25,570 and 25,590 | 0.634 and 0.635 |
+
+- A pass costs by the vertices it draws, not by what its vertex shader does with them. Skinning the pre-pass with one
+  bone instead of up to three gained nothing, and the Outline pass, which skips skinning, costs as much as this one.
+  So fewer bones in the pre-pass is not worth an option. Only drawing fewer vertices there, or not drawing the pass,
+  helps.
+- URP draws the pre-pass only when something asks for depth or normals before the opaques. SSAO set to **Source:
+  Depth** and **After Opaque** reads the depth the picture already wrote, so the pre-pass goes and the frame costs the
+  same as with SSAO off: about 46% more units. That is a setting on the game's renderer, not the package, and it
+  changes how the occlusion looks (it darkens the lit picture, direct light too), so a game checks it side by side.
+  The benchmark's picture is too far out to judge the look.
 
 ### 2026-12-06, Mew, TJBake 0.3.0 (`0d818d8`)
 
