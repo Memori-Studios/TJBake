@@ -17,7 +17,8 @@ namespace TJBakeBench
         public bool Ssao = true;
         public bool OutlinePass = true;
         public bool Move = true;
-        // none: LOD0 only, as the video ran. auto: the bake's automatic LOD1 and LOD2.
+        // none: LOD0 only, as the video ran. auto: the bake's automatic LOD1 and LOD2. one: those, all drawn from the
+        // unit's root entity (TJBakeEntityOptions.LodsOnRoot).
         public string Lod = "none";
         // Multiplies the screen's resolution through URP's render scale: 1.25 on a 3072x1728 screen renders 3840x2160.
         public float RenderScale = 1f;

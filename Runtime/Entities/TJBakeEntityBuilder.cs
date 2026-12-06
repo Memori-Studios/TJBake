@@ -16,6 +16,11 @@ namespace MemoriStudios.TJBake.Entities
         public RenderMeshDescription Render = new RenderMeshDescription(ShadowCastingMode.On, receiveShadows: true,
             motionVectorGenerationMode: MotionVectorGenerationMode.Object, layer: 0, renderingLayerMask: 1);
 
+        // True draws every LOD from the root entity, for a variant whose LODs are one mesh each: one entity a unit
+        // instead of one per LOD. TJBakeLodSystem picks the mesh by the distance to one view (the main camera, or
+        // TJBakeLodView), so a second camera shows that view's LOD. False leaves the choice to Entities Graphics.
+        public bool LodsOnRoot;
+
         // True puts that attachment's mesh on a child of its follower instead of on the follower itself.
         public Func<TJBakeAttachment, bool> MeshOnChild;
 
@@ -114,17 +119,32 @@ namespace MemoriStudios.TJBake.Entities
             var rigidIds = new BatchMaterialID[visual.RigidMaterials.Length];
             for (int i = 0; i < rigidIds.Length; i++) rigidIds[i] = Register(graphics, visual.RigidMaterials[i], handle);
 
-            for (int lod = 0; lod < lodCount; lod++)
+            if (useLod && options.LodsOnRoot && variant.Lods.TrueForAll(l => l.Meshes.Count == 1))
             {
-                foreach (TJBakeMeshRef meshRef in variant.Lods[lod].Meshes)
+                var perLod = new MaterialMeshInfo[lodCount];
+                Bounds bounds = variant.Lods[0].Meshes[0].Bounds;
+                for (int lod = 0; lod < lodCount; lod++)
                 {
-                    Entity mesh = Child(em, root);
-                    em.AddComponentData(mesh, new TJBakeMeshLink { Animator = root });
-                    em.AddComponentData(mesh, new TJBakeCurrentRows());
-                    em.AddComponentData(mesh, new TJBakePreviousRows());
-                    AddRender(em, graphics, handle, options, mesh, meshRef.Mesh, skinnedIds[Index(meshRef.MaterialIndex, skinnedIds.Length)], meshRef.Bounds);
-                    if (useLod) em.AddComponentData(mesh, new MeshLODComponent { Group = root, ParentGroup = Entity.Null, LODMask = 1 << lod });
-                    linked.Add(mesh);
+                    TJBakeMeshRef meshRef = variant.Lods[lod].Meshes[0];
+                    perLod[lod] = Info(graphics, handle, meshRef.Mesh, skinnedIds[Index(meshRef.MaterialIndex, skinnedIds.Length)]);
+                    bounds.Encapsulate(meshRef.Bounds);
+                }
+                AddSkinned(em, options, root, root, perLod[0], bounds);
+                DynamicBuffer<TJBakeLodMesh> lodMeshes = em.AddBuffer<TJBakeLodMesh>(root);
+                foreach (MaterialMeshInfo info in perLod) lodMeshes.Add(new TJBakeLodMesh { Value = info });
+            }
+            else
+            {
+                for (int lod = 0; lod < lodCount; lod++)
+                {
+                    foreach (TJBakeMeshRef meshRef in variant.Lods[lod].Meshes)
+                    {
+                        // A LOD0 of one mesh is drawn by the root itself: one entity fewer to move and to copy state to.
+                        Entity mesh = lod == 0 && variant.Lods[0].Meshes.Count == 1 ? root : Child(em, root);
+                        AddSkinned(em, options, mesh, root, Info(graphics, handle, meshRef.Mesh, skinnedIds[Index(meshRef.MaterialIndex, skinnedIds.Length)]), meshRef.Bounds);
+                        if (useLod) em.AddComponentData(mesh, new MeshLODComponent { Group = root, ParentGroup = Entity.Null, LODMask = 1 << lod });
+                        if (mesh != root) linked.Add(mesh);
+                    }
                 }
             }
 
@@ -142,7 +162,7 @@ namespace MemoriStudios.TJBake.Entities
                     em.AddComponentData(meshHolder, new TJBakeRole { Value = attachment.Role });
                     linked.Add(meshHolder);
                 }
-                AddRender(em, graphics, handle, options, meshHolder, attachment.Mesh, rigidIds[Index(attachment.MaterialIndex, rigidIds.Length)], attachment.Bounds);
+                AddRender(em, options, meshHolder, Info(graphics, handle, attachment.Mesh, rigidIds[Index(attachment.MaterialIndex, rigidIds.Length)]), attachment.Bounds);
                 if (useLod) em.AddComponentData(meshHolder, new MeshLODComponent { Group = root, ParentGroup = Entity.Null, LODMask = attachment.LodMask });
                 options.AttachmentBuilt?.Invoke(em, meshHolder, attachment);
             }
@@ -171,12 +191,24 @@ namespace MemoriStudios.TJBake.Entities
             return id;
         }
 
-        private static void AddRender(EntityManager em, EntitiesGraphicsSystem graphics, TJBakeEntityHandle handle, TJBakeEntityOptions options, Entity entity,
-            Mesh mesh, BatchMaterialID material, Bounds bounds)
+        private static MaterialMeshInfo Info(EntitiesGraphicsSystem graphics, TJBakeEntityHandle handle, Mesh mesh, BatchMaterialID material)
         {
             BatchMeshID meshId = graphics.RegisterMesh(mesh);
             handle.Meshes.Add(meshId);
-            RenderMeshUtility.AddComponents(entity, em, options.Render, new MaterialMeshInfo(material, meshId));
+            return new MaterialMeshInfo(material, meshId);
+        }
+
+        private static void AddSkinned(EntityManager em, TJBakeEntityOptions options, Entity entity, Entity animator, MaterialMeshInfo info, Bounds bounds)
+        {
+            em.AddComponentData(entity, new TJBakeMeshLink { Animator = animator });
+            em.AddComponentData(entity, new TJBakeCurrentRows());
+            em.AddComponentData(entity, new TJBakePreviousRows());
+            AddRender(em, options, entity, info, bounds);
+        }
+
+        private static void AddRender(EntityManager em, TJBakeEntityOptions options, Entity entity, MaterialMeshInfo info, Bounds bounds)
+        {
+            RenderMeshUtility.AddComponents(entity, em, options.Render, info);
             // AddComponents writes the bind-pose box; the animation-inclusive one goes on top so culling never clips a pose.
             em.SetComponentData(entity, new RenderBounds { Value = new AABB { Center = bounds.center, Extents = bounds.extents } });
         }

@@ -5,6 +5,8 @@
         "MemoriStudios.TJBake",
         "MemoriStudios.TJBake.Entities",
         "Unity.Entities",
+        "Unity.Entities.Graphics",
+        "Unity.Transforms",
         "Unity.Collections",
         "Unity.Mathematics",
         "UnityEngine.TestRunner",

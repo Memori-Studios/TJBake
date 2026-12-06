@@ -117,6 +117,13 @@ public class SpawnBakedUnits : MonoBehaviour
   idle, playback writes `IdleSlot` into `Slot`.
 - **What plays** is `TJBakeAnimState.Playback`. Read it; `TJBakePlaybackSystem` owns it.
 - **Props** ride their anchors as child entities with `TJBakeAttachmentFollower` and `TJBakeRole`.
+- **Skinned meshes** are the entities with `TJBakeMeshLink`. A LOD0 of one mesh is drawn by the root itself; every
+  other mesh is a child of the root.
+- **LODs** are an entity each, and Entities Graphics picks one per camera. For big crowds, `new TJBakeEntityOptions {
+  LodsOnRoot = true }` draws every LOD from the root where each LOD is one mesh: one entity a unit, so less to move,
+  cull and upload each frame. `TJBakeLodSystem` then picks the mesh by the same distances, measured from the main
+  camera, so a second camera shows the main camera's LOD. Write the `TJBakeLodView` singleton each frame to measure
+  from another view. With no main camera and no singleton, units keep the LOD they have.
 - **Variants** are one prefab each: `Build(em, visual, variant)`.
 - **A rider** is built with its mount. `Spawn` seats a copy on the mount's saddle prop; `em.Instantiate` alone leaves
   it off, for a game that seats riders its own way (`TJBakeRiderPrefab` names the rider prefab).

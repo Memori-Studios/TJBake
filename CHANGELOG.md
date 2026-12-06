@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Entities host: fewer entities per unit (#7). A LOD0 of one mesh is drawn by the root entity instead of a child, so
+  a unit without LODs or props is one entity, not two, and the root's state reaches its rows without a lookup. What
+  is drawn is unchanged. The root then carries `TJBakeMeshLink` (naming itself) and the render components, so code
+  that walks a unit's meshes by `TJBakeMeshLink` still finds them all.
+- Entities host: `TJBakeEntityOptions.LodsOnRoot` (off by default) draws every LOD from the root where each LOD is
+  one mesh: one entity a unit instead of one per LOD. `TJBakeLodSystem` picks the mesh by Entities Graphics' own
+  distance rule, measured from the main camera or from the `TJBakeLodView` singleton, so every camera and the
+  shadows show that one view's LOD. Variants with several meshes in a LOD are built as before.
+- Benchmark: `-bench-lod one` and the `lod` and `lodone` suites.
+
 ## [0.3.0] - 2026-12-02
 
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in
