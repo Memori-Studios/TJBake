@@ -121,3 +121,23 @@ RTX 3080, i7-12700K, Direct3D 12, 3840x2160. Same player as Mewtwo's. No Editor 
   the GPU 7.3 ms of a 16.5 ms frame, so the CPU side (the Entities host and Entities Graphics) sets the ceiling.
   Mew's slower CPU is why LODs gain ×5.6 here against ×9.8 on Mewtwo.
 - The GameObject baseline (3,040) is closest to the video's 1,900.
+
+### 2026-12-06, both PCs: the improvements together (`12cc8de`)
+
+The `after` suite, alternated with the `0d818d8` player (`-Compare`), two repeats each. N60 fitted; where the old player
+has no such switch it ran its nearest one. Mewtwo had Editors open; Mew had none.
+
+| Run | Mewtwo | Mewtwo, `0d818d8` | Mew | Mew, `0d818d8` |
+| --- | ---: | ---: | ---: | ---: |
+| Default | 17,800 | 17,630 | 9,350 | 9,290 |
+| Outline pass off | 27,060 | 26,710 | 14,290 | 14,120 |
+| SSAO with no pre-pass (`-bench-ssao afteropaque`) | 25,740 | - | 13,400 | - |
+| Automatic LODs | 173,490 | 172,860 | 58,270 | 52,640 |
+| LODs on the root entity (`-bench-lod one`) | 175,460 | - | 96,220 | - |
+| All three together | over 230,850 | 172,950 | 167,710 | 60,500 |
+
+- The default draws the same as before and is as fast.
+- LODs on the root entity cut Mewtwo's main thread from about 14.5 ms to 6.1 ms; on Mew, whose CPU limits the LOD
+  crowd, that nearly doubles it.
+- Together, Mew holds 18 times the default crowd. Mewtwo reached the ramp's last step (230,850 units at 9.0 ms, short
+  of `-bench-max 250000`), so its real figure is higher.
