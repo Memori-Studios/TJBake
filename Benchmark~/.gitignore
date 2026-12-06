@@ -1,0 +1,19 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/obj/
+/Build/
+/MemoryCaptures/
+*.csproj
+*.sln
+*.slnx
+# Made by TJBake Bench > Set up
+/Assets/Generated/
+/Assets/Generated.meta
+/Assets/StreamingAssets/
+/Assets/StreamingAssets.meta
+# Written by the performance test package at build time
+/Assets/Resources/
+/Assets/Resources.meta
+/results/last-run.log
