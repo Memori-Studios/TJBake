@@ -58,17 +58,17 @@ $results = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
-$runs = switch ($Suite) {
-    'baseline' { , @() }
-    'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
-    'fixed'    { , @('-bench-mode', 'fixed') }
-    'lod'      { , @('-bench-lod', 'auto') }
-    'lodone'   { , @('-bench-lod', 'one') }
-    'diagnose' {
-        @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
-        @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
-    }
-}
+# Each suite is a list of runs, each run a list of player switches. Looked up, not returned from a switch statement:
+# that unrolls a one-run suite into its switches, and "baseline" into no run at all.
+$runs = @{
+    baseline = @(, @())
+    passes   = @(@(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off'))
+    fixed    = @(, @('-bench-mode', 'fixed'))
+    lod      = @(, @('-bench-lod', 'auto'))
+    lodone   = @(, @('-bench-lod', 'one'))
+    diagnose = @(@(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
+        @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject'))
+}[$Suite]
 
 # N60 from a straight line through the run's steps between 4 and 25 ms: frame time grows in proportion to the crowd,
 # and the fit is far steadier than the ramp's own answer, which stops at the first noisy step past 1/60 s.
@@ -106,7 +106,7 @@ foreach ($n in 1..([math]::Max($Repeat, 1))) {
         $playerArgs = $screenArgs + @('-bench-max', '250000', '-bench-out', "`"$csv`"", '-bench-label', "`"$runLabel`"", '-logFile', "`"$(Join-Path $results 'last-run.log')`"")
         if ($extra -notcontains '-bench-renderscale') { $playerArgs += @('-bench-renderscale', [string]$RenderScale) }
         # A -Compare player from before LodsOnRoot has no "one": it runs the same LODs the stock way.
-        $playerArgs += if ($player -ne $Exe) { $extra | ForEach-Object { if ($_ -eq 'one') { 'auto' } else { $_ } } } else { $extra }
+        $playerArgs += if ($player -ne $Exe) { @($extra | ForEach-Object { if ($_ -eq 'one') { 'auto' } else { $_ } }) } else { $extra }
         Write-Host "Run: $($extra -join ' ') $which"
         # This run's rows are the ones after those already in the file: timestamps are whole seconds, and the previous
         # run's last rows can share this run's first second.
