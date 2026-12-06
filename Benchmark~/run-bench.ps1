@@ -12,6 +12,8 @@
               GameObject baseline.
     fixed     TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
     passes    baseline, then SSAO and the outline pass both off: the cost of skinning alone.
+    prepass   baseline, then the DepthNormals pre-pass on 2 bones and on 1, then SSAO with no pre-pass (from depth,
+              after the opaques) and SSAO off.
 
 .EXAMPLE
   pwsh -File run-bench.ps1 -Suite diagnose
@@ -21,7 +23,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'prepass')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -31,6 +33,8 @@ param(
     [int]$Repeat = 1,
     [int]$IdleMinutes = 10,
     [string]$Label = '',
+    # A folder: each run saves a picture of its first step there, named after its player and switches.
+    [string]$Shot = '',
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -60,6 +64,7 @@ $runs = switch ($Suite) {
     'baseline' { , @() }
     'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
     'fixed'    { , @('-bench-mode', 'fixed') }
+    'prepass'  { @(), @('-bench-prepassbones', '2'), @('-bench-prepassbones', '1'), @('-bench-ssao', 'afteropaque'), @('-bench-ssao', 'off') }
     'diagnose' {
         @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
@@ -102,6 +107,11 @@ foreach ($n in 1..([math]::Max($Repeat, 1))) {
         $playerArgs = $screenArgs + @('-bench-max', '250000', '-bench-out', "`"$csv`"", '-bench-label', "`"$runLabel`"", '-logFile', "`"$(Join-Path $results 'last-run.log')`"")
         if ($extra -notcontains '-bench-renderscale') { $playerArgs += @('-bench-renderscale', [string]$RenderScale) }
         $playerArgs += $extra
+        if ($Shot) {
+            New-Item -ItemType Directory -Force $Shot | Out-Null
+            $shotName = ((@(Split-Path (Split-Path $player -Parent) -Leaf) + $extra) -join '') -replace '-bench', ''
+            $playerArgs += @('-bench-shot', "`"$(Join-Path (Resolve-Path $Shot) "$shotName.png")`"")
+        }
         Write-Host "Run: $($extra -join ' ') $which"
         # This run's rows are the ones after those already in the file: timestamps are whole seconds, and the previous
         # run's last rows can share this run's first second.

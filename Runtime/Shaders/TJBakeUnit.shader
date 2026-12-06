@@ -422,7 +422,9 @@ Shader "TJBake/Unit"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+            #if defined(_NORMALMAP)
                 float4 tangentOS : TANGENT;
+            #endif
                 float2 texcoord : TEXCOORD0;
                 float4 boneIndices : TEXCOORD3;
                 float4 boneWeights : TEXCOORD4;
@@ -434,12 +436,17 @@ Shader "TJBake/Unit"
                 UNITY_SETUP_INSTANCE_ID(v);
                 Attributes a = (Attributes)0;
                 a.positionOS = v.positionOS;
+                // The pass writes depth and a normal: only a normal map needs the mesh's tangent.
+            #if defined(_NORMALMAP)
                 a.tangentOS = v.tangentOS;
+            #else
+                a.tangentOS = float4(1, 0, 0, 1);
+            #endif
                 a.texcoord = v.texcoord;
                 a.normal = v.normalOS;
                 UNITY_TRANSFER_INSTANCE_ID(v, a);
                 float3 p = a.positionOS.xyz, n = a.normal, t = a.tangentOS.xyz;
-                TJBakeSkin(v.boneIndices, v.boneWeights, p, n, t);
+                TJBakeSkin(v.boneIndices, TJBakePrepassWeights(v.boneWeights), p, n, t);
                 a.positionOS.xyz = p;
                 a.normal = n;
                 a.tangentOS.xyz = t;

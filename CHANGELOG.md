@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `TJBake/Unit`'s DepthNormals pre-pass (what SSAO asks URP for) can skin with fewer bones (#8). The global
+  `_UnitPrepassBones` (1 to 3) keeps that many of each vertex's strongest bones in that pass alone. Unset, the default,
+  it reads 0 and the pass poses every vertex as before. Not for a renderer with depth priming, where the pre-pass's depth
+  must match the picture's. Without a normal map the pass no longer declares a tangent input; the picture is the same.
+
 ## [0.3.0] - 2026-12-02
 
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in

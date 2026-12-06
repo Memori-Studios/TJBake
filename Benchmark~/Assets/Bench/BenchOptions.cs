@@ -15,6 +15,10 @@ namespace TJBakeBench
         public List<int> Counts = new() { 1000, 5000, 10000, 20000, 30000 };
         public bool Shadows = true;
         public bool Ssao = true;
+        // SSAO from depth alone, drawn after the opaques: URP then runs no pre-pass at all. A host's renderer setting.
+        public bool SsaoAfterOpaque;
+        // TJBake/Unit's _UnitPrepassBones: how many bones the DepthNormals pre-pass skins with. 0 is every bone.
+        public int PrepassBones;
         public bool OutlinePass = true;
         public bool Move = true;
         // none: LOD0 only, as the video ran. auto: the bake's automatic LOD1 and LOD2.
@@ -47,7 +51,8 @@ namespace TJBakeBench
                         foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries)) o.Counts.Add(int.Parse(part, CultureInfo.InvariantCulture));
                         break;
                     case "-bench-shadows": o.Shadows = On(value); break;
-                    case "-bench-ssao": o.Ssao = On(value); break;
+                    case "-bench-ssao": o.Ssao = On(value); o.SsaoAfterOpaque = value == "afteropaque"; break;
+                    case "-bench-prepassbones": o.PrepassBones = int.Parse(value, CultureInfo.InvariantCulture); break;
                     case "-bench-outlinepass": o.OutlinePass = On(value); break;
                     case "-bench-still": o.Move = false; break;
                     case "-bench-lod": o.Lod = value.ToLowerInvariant(); break;
@@ -64,7 +69,10 @@ namespace TJBakeBench
         private static bool On(string value) => value != "off" && value != "0" && value != "false";
 
         public string Describe() =>
-            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} ssao={OnOff(Ssao)} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}";
+            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} ssao={SsaoName} prepassbones={PrepassBones} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}";
+
+        // The CSV's ssao column. The pre-pass bones ride with it, so the columns stay as they were.
+        public string SsaoName => (SsaoAfterOpaque ? "afteropaque" : OnOff(Ssao)) + (PrepassBones > 0 ? $" bones{PrepassBones}" : "");
 
         private static string OnOff(bool b) => b ? "on" : "off";
     }

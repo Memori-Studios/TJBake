@@ -199,9 +199,25 @@ namespace TJBakeBench
         {
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.renderScale = _options.RenderScale;
             if (!_options.Shadows) _sun.shadows = LightShadows.None;
-            if (!_options.Ssao)
-                foreach (ScriptableRendererFeature feature in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>())
-                    if (feature.GetType().Name == "ScreenSpaceAmbientOcclusion") feature.SetActive(false);
+            Shader.SetGlobalFloat("_UnitPrepassBones", _options.PrepassBones);
+            foreach (ScriptableRendererFeature feature in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>())
+            {
+                if (feature.GetType().Name != "ScreenSpaceAmbientOcclusion") continue;
+                if (!_options.Ssao) feature.SetActive(false);
+                else if (_options.SsaoAfterOpaque) SsaoFromDepthAfterOpaque(feature);
+            }
+        }
+
+        // URP keeps the feature's settings internal, so they are set by name: Source 0 is Depth.
+        private static void SsaoFromDepthAfterOpaque(ScriptableRendererFeature feature)
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            object settings = feature.GetType().GetField("m_Settings", any)?.GetValue(feature);
+            System.Reflection.FieldInfo source = settings?.GetType().GetField("Source", any), afterOpaque = settings?.GetType().GetField("AfterOpaque", any);
+            if (source == null || afterOpaque == null) throw new InvalidOperationException("URP's SSAO settings have changed: no Source or AfterOpaque field.");
+            source.SetValue(settings, Enum.ToObject(source.FieldType, 0));
+            afterOpaque.SetValue(settings, true);
+            feature.Create();
         }
         #endregion
 
@@ -237,7 +253,7 @@ namespace TJBakeBench
               .Append(Mathf.RoundToInt(Screen.width * _options.RenderScale)).Append('x').Append(Mathf.RoundToInt(Screen.height * _options.RenderScale)).Append(',')
               .Append(Csv(_build)).Append(',')
               .Append(_options.Host).Append(',').Append(_options.Lod).Append(',').Append(_options.Shadows ? "on" : "off").Append(',')
-              .Append(_options.Ssao ? "on" : "off").Append(',').Append(_options.OutlinePass ? "on" : "off").Append(',')
+              .Append(_options.SsaoName).Append(',').Append(_options.OutlinePass ? "on" : "off").Append(',')
               .Append(_options.Move ? "on" : "off").Append(',').Append(_crowd?.VerticesPerUnit ?? 0).Append(',')
               .Append(phase).Append(',').Append(count).Append(',').Append(s.Frames).Append(',')
               .Append(F(s.MedianMs)).Append(',').Append(F(s.P90Ms)).Append(',').Append(F(s.MainMs)).Append(',')
