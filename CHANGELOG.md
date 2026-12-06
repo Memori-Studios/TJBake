@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Experimental opt-in bone buffer path (`TJBakeVisualLoader.Load(..., useBoneBuffer: true)`, shader keyword
+  `_TJBAKE_BONE_BUFFER`): packs `anim.bin`'s half-float bone matrices two per `uint` into a `StructuredBuffer<uint4>`
+  (2 `uint4`s / 32 bytes per bone, 16-byte aligned) instead of an `RGBAHalf` texture, with a `TJBakeBufferLease` in
+  `owned` so existing teardown frees the buffer. Off by default; falls back to the texture path if the device does not
+  support it. Benchmarked flat on RTX 5080 / D3D12 (~+0.1%).
+
 ## [0.3.0] - 2026-12-02
 
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in

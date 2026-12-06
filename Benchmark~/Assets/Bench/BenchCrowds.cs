@@ -51,11 +51,11 @@ namespace TJBakeBench
         public int Count => _units.Length;
         public int VerticesPerUnit { get; }
 
-        public TJBakeCrowd(string folder, bool outlinePass)
+        public TJBakeCrowd(string folder, bool outlinePass, bool boneBuffer = false)
         {
             _em = World.DefaultGameObjectInjectionWorld.EntityManager;
             var owned = new List<Object>();
-            TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned);
+            TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned, useBoneBuffer: boneBuffer);
             if (!outlinePass)
                 foreach (Material m in visual.SkinnedMaterials) m.SetShaderPassEnabled("UniversalForwardOnly", false);
             _handle = TJBakeEntityBuilder.Build(_em, visual);

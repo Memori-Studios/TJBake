@@ -17,6 +17,7 @@ namespace MemoriStudios.TJBake
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         private static readonly int BoneTexId = Shader.PropertyToID("_BoneTex");
+        private static readonly int BoneBufferId = Shader.PropertyToID("_BoneBuffer");
 
         [Tooltip("Folder with unit.json to load on enable. Leave empty when a host calls Show itself.")]
         [SerializeField] private string folder = "";
@@ -210,7 +211,8 @@ namespace MemoriStudios.TJBake
             var m = new Material(table[0]) { name = table[0].name + " (flat)" };
             m.SetTexture(BaseMapId, Texture2D.whiteTexture);
             m.SetColor(BaseColorId, colour);
-            if (skinned && _visual.BoneTexture != null) m.SetTexture(BoneTexId, _visual.BoneTexture);
+            if (skinned && _visual.BoneBuffer != null) m.SetBuffer(BoneBufferId, _visual.BoneBuffer);
+            else if (skinned && _visual.BoneTexture != null) m.SetTexture(BoneTexId, _visual.BoneTexture);
             _flatMaterials.Add(m);
             return m;
         }

@@ -1,10 +1,33 @@
 #ifndef TJBAKE_SKINNING_INCLUDED
 #define TJBAKE_SKINNING_INCLUDED
 
-// GPU skinning from a bone matrix texture: 3 texels per bone per row (one row per frame), RGBAHalf, point sampled.
+// GPU skinning from either a bone matrix texture (default: 3 RGBAHalf texels per bone per row, point sampled) or, when
+// _TJBAKE_BONE_BUFFER is enabled, a StructuredBuffer<uint4> holding the same half floats packed two per uint in 2 uint4s
+// (32 bytes, 16-byte aligned) per bone.
 // The per-instance state macros TJBAKE_CUR and TJBAKE_PREV come from TJBakeInput.hlsl.
 // Bone indices ride in TEXCOORD3, weights in TEXCOORD4, four influences.
 
+#ifdef _TJBAKE_BONE_BUFFER
+StructuredBuffer<uint4> _BoneBuffer;
+
+// Unpacks two uints (four IEEE half floats, two per uint) into one float4 matrix row.
+float4 TJBakeUnpackHalf4(uint2 packed)
+{
+    return float4(
+        f16tof32(packed.x),
+        f16tof32(packed.x >> 16),
+        f16tof32(packed.y),
+        f16tof32(packed.y >> 16));
+}
+
+float3x4 TJBakeLoadBone(int bone, int row)
+{
+    uint idx = ((uint)row * (uint)_BoneCount + (uint)bone) * 2u;
+    uint4 d0 = _BoneBuffer[idx];
+    uint2 d1 = _BoneBuffer[idx + 1u].xy;
+    return float3x4(TJBakeUnpackHalf4(d0.xy), TJBakeUnpackHalf4(d0.zw), TJBakeUnpackHalf4(d1));
+}
+#else
 TEXTURE2D(_BoneTex);
 
 float3x4 TJBakeLoadBone(int bone, int row)
@@ -15,6 +38,7 @@ float3x4 TJBakeLoadBone(int bone, int row)
     float4 r2 = LOAD_TEXTURE2D(_BoneTex, int2(x + 2, row));
     return float3x4(r0, r1, r2);
 }
+#endif
 
 float3x4 TJBakeSkinMatrix(float4 boneIndices, float4 boneWeights, float4 state)
 {

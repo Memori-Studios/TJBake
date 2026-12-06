@@ -23,6 +23,7 @@ CBUFFER_START(UnityPerMaterial)
     half _Metallic;
     half _BumpScale;
     half _Surface;
+    float _BoneCount;
     // (rowA, rowB, lerp, enabled) and (rowA, rowB, lerp, weight of the previous clip). Zero means bind pose.
     float4 _GpuAnimCur;
     float4 _GpuAnimPrev;

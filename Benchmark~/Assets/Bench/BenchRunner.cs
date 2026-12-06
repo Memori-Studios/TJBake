@@ -53,7 +53,7 @@ namespace TJBakeBench
             _crowd = _options.Host switch
             {
                 "gameobject" => new GameObjectCrowd(Resources.Load<GameObject>("FigureGameObject")),
-                _ => new TJBakeCrowd(Path.Combine(Application.streamingAssetsPath, BakeFolder, _options.Lod == "auto" ? "FigureLod" : "Figure"), _options.OutlinePass),
+                _ => new TJBakeCrowd(Path.Combine(Application.streamingAssetsPath, BakeFolder, _options.Lod == "auto" ? "FigureLod" : "Figure"), _options.OutlinePass, _options.BoneBuffer),
             };
             Debug.Log($"[bench] {_options.Describe()} screen={Screen.width}x{Screen.height} scale={_options.RenderScale} out={_csvPath}");
             StartCoroutine(_options.Mode == "fixed" ? Fixed() : Ramp());

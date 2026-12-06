@@ -190,6 +190,95 @@ namespace MemoriStudios.TJBake.Tests
             Assert.That(s.CurrentFrame, Is.EqualTo(10f), "playing the slot again starts it from its first frame");
         }
 
+        [Test]
+        public void PackBoneBuffer_MatchesAnimBinHalfValues()
+        {
+            GameObject root = Rig(out Transform bone1, out AnimationClip clip);
+            TJBakeSampler.Bake(RiderRequest(root, clip, bone1), new StringBuilder());
+            byte[] texels = AnimBin.Read(File.ReadAllBytes(Path.Combine(_dir, "anim.bin")), out int bones, out int frames);
+            uint4[] packed = TJBakeVisualLoader.PackBoneBuffer(texels, bones, frames);
+            Assert.That(packed.Length, Is.EqualTo(bones * frames * TJBakeVisualLoader.BoneBufferElementsPerBone));
+
+            for (int row = 0; row < frames; row++)
+            for (int bone = 0; bone < bones; bone++)
+            {
+                int idx = (row * bones + bone) * TJBakeVisualLoader.BoneBufferElementsPerBone;
+                uint4 d0 = packed[idx];
+                uint4 d1 = packed[idx + 1];
+                Assert.That(d1.z, Is.EqualTo(0u));
+                Assert.That(d1.w, Is.EqualTo(0u));
+                float4 r0 = UnpackHalf4(d0.xy);
+                float4 r1 = UnpackHalf4(d0.zw);
+                float4 r2 = UnpackHalf4(d1.xy);
+                float3x4 unpacked = new float3x4(
+                    new float3(r0.x, r1.x, r2.x),
+                    new float3(r0.y, r1.y, r2.y),
+                    new float3(r0.z, r1.z, r2.z),
+                    new float3(r0.w, r1.w, r2.w));
+                float3x4 expected = Bone(texels, bones, row, bone);
+                Assert.That(unpacked.Equals(expected), $"frame {row} bone {bone}");
+            }
+        }
+
+        [Test]
+        public void Loader_UsesTextureByDefault_AndBoneBufferWhenOptedIn()
+        {
+            GameObject root = Rig(out Transform bone1, out AnimationClip clip);
+            TJBakeSampler.Bake(RiderRequest(root, clip, bone1), new StringBuilder());
+
+            var defaultOwned = new List<UnityEngine.Object>();
+            try
+            {
+                TJBakeVisual defaultVisual = TJBakeVisualLoader.Load(_dir, defaultOwned, isRider: true);
+                Assert.That(defaultVisual.BoneTexture, Is.Not.Null);
+                Assert.That(defaultVisual.BoneBuffer, Is.Null);
+                foreach (Material m in defaultVisual.SkinnedMaterials)
+                    Assert.That(m.IsKeywordEnabled(TJBakeVisualLoader.BoneBufferKeyword), Is.False);
+            }
+            finally
+            {
+                foreach (UnityEngine.Object o in defaultOwned) if (o != null) UnityEngine.Object.DestroyImmediate(o);
+            }
+
+            if (!TJBakeVisualLoader.SupportsBoneBuffer)
+                Assert.Ignore("Graphics device does not support bone buffers.");
+
+            var bufferOwned = new List<UnityEngine.Object>();
+            GraphicsBuffer buffer = null;
+            try
+            {
+                TJBakeVisual bufferVisual = TJBakeVisualLoader.Load(_dir, bufferOwned, isRider: true, useBoneBuffer: true);
+                buffer = bufferVisual.BoneBuffer;
+                Assert.That(buffer, Is.Not.Null);
+                Assert.That(buffer.IsValid(), Is.True);
+                Assert.That(bufferVisual.BoneTexture, Is.Null);
+                Assert.That(buffer.count, Is.EqualTo(bufferVisual.BoneCount * bufferVisual.FrameCount * TJBakeVisualLoader.BoneBufferElementsPerBone));
+                Assert.That(buffer.stride, Is.EqualTo(TJBakeVisualLoader.BoneBufferStride));
+                foreach (Material m in bufferVisual.SkinnedMaterials)
+                {
+                    Assert.That(m.IsKeywordEnabled(TJBakeVisualLoader.BoneBufferKeyword), Is.True);
+                    Assert.That(m.GetFloat("_BoneCount"), Is.EqualTo((float)bufferVisual.BoneCount));
+                }
+
+                byte[] texels = AnimBin.Read(File.ReadAllBytes(Path.Combine(_dir, "anim.bin")), out int bones, out int frames);
+                uint4[] expected = TJBakeVisualLoader.PackBoneBuffer(texels, bones, frames);
+                var gpuData = new uint4[buffer.count];
+                buffer.GetData(gpuData);
+                Assert.That(gpuData, Is.EqualTo(expected));
+            }
+            finally
+            {
+                foreach (UnityEngine.Object o in bufferOwned) if (o != null) UnityEngine.Object.DestroyImmediate(o);
+            }
+            Assert.That(buffer.IsValid(), Is.False, "destroying owned objects releases the GraphicsBuffer");
+        }
+
+        private static float4 UnpackHalf4(uint2 packed) => new float4(
+            math.f16tof32(packed.x & 0xFFFFu),
+            math.f16tof32(packed.x >> 16),
+            math.f16tof32(packed.y & 0xFFFFu),
+            math.f16tof32(packed.y >> 16));
+
         private static float3x4 Bone(byte[] texels, int bones, int row, int bone)
         {
             int o = (row * bones + bone) * AnimBin.BytesPerBone;

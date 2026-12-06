@@ -12,6 +12,7 @@
               GameObject baseline.
     fixed     TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
     passes    baseline, then SSAO and the outline pass both off: the cost of skinning alone.
+    bonebuffer baseline with TJBake's opt-in bone buffer path enabled (-bench-bonebuffer on).
 
 .EXAMPLE
   pwsh -File run-bench.ps1 -Suite diagnose
@@ -21,7 +22,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'bonebuffer')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -57,8 +58,9 @@ New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
 $runs = switch ($Suite) {
-    'baseline' { , @() }
-    'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
+    'baseline'   { , @() }
+    'bonebuffer' { , , @('-bench-bonebuffer', 'on') }
+    'passes'     { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
     'fixed'    { , @('-bench-mode', 'fixed') }
     'diagnose' {
         @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),

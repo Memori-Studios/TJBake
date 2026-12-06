@@ -17,6 +17,12 @@ namespace MemoriStudios.TJBake
         public const string ManifestName = "unit.json";
         public const string SkinnedShaderName = "TJBake/Unit";
         public const string RigidShaderName = "Universal Render Pipeline/Lit";
+        public const string BoneBufferKeyword = "_TJBAKE_BONE_BUFFER";
+        public const int BoneBufferStride = 16;
+        public const int BoneBufferElementsPerBone = 2;
+
+        /// <summary>True when the active graphics device can read bone matrices from a StructuredBuffer in the vertex shader.</summary>
+        public static bool SupportsBoneBuffer => SystemInfo.supportsComputeShaders && SystemInfo.maxGraphicsBufferSize >= BoneBufferStride * BoneBufferElementsPerBone;
 
         /// <summary>Reads and validates the manifest only, as a boot-time check does. Returns null and an error on any problem.</summary>
         public static UnitJson ReadManifest(string folder, out string error, bool hostTextures = false)
@@ -40,7 +46,8 @@ namespace MemoriStudios.TJBake
 
         /// <summary>Loads the whole folder. The caller owns every object it adds to <paramref name="owned"/> and destroys them together.</summary>
         /// <param name="resolveTexture">Loads a texture the manifest names with <see cref="TJBakeValidation.HostTexturePrefix"/>; the host keeps ownership. Null refuses such names.</param>
-        public static TJBakeVisual Load(string folder, List<UnityEngine.Object> owned, bool isRider = false, Func<string, Texture2D> resolveTexture = null)
+        /// <param name="useBoneBuffer">Opt-in: uploads bone matrices into a <see cref="GraphicsBuffer"/> instead of a texture when the graphics device supports it. Off by default.</param>
+        public static TJBakeVisual Load(string folder, List<UnityEngine.Object> owned, bool isRider = false, Func<string, Texture2D> resolveTexture = null, bool useBoneBuffer = false)
         {
             string manifestPath = Path.Combine(folder, ManifestName);
             if (!File.Exists(manifestPath)) throw new GpuAnimFormatException("unit.json is missing");
@@ -62,14 +69,29 @@ namespace MemoriStudios.TJBake
                 if (s.start < 0 || s.count < 2 || s.start + s.count > frameCount) throw new GpuAnimFormatException($"slot {s.id} ({s.name}) frames {s.start}+{s.count} fall outside anim.bin's {frameCount}");
                 visual.Slots.Add(new TJBakeSlot { Name = s.name, Start = s.start, Count = s.count, Fps = json.frameRate, Loop = s.loop, ReturnToIdle = s.returnToIdle, ReturnAt = math.clamp(s.returnAt, 0.5f, 1f), GroundSpeed = math.max(0f, s.groundSpeed) });
             }
-            var tex = new Texture2D(boneCount * 3, frameCount, TextureFormat.RGBAHalf, false, true)
+            Texture2D tex = null;
+            GraphicsBuffer boneBuffer = null;
+            long bufferBytes = (long)boneCount * frameCount * BoneBufferElementsPerBone * BoneBufferStride;
+            if (useBoneBuffer && SupportsBoneBuffer && bufferBytes <= SystemInfo.maxGraphicsBufferSize)
             {
-                name = visual.Name + "_bones", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
-            };
-            tex.LoadRawTextureData(texels);
-            tex.Apply(false, true);
-            Own(owned, tex);
-            visual.BoneTexture = tex;
+                uint4[] packed = PackBoneBuffer(texels, boneCount, frameCount);
+                boneBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, packed.Length, BoneBufferStride);
+                try { boneBuffer.SetData(packed); }
+                catch { boneBuffer.Dispose(); throw; }
+                Own(owned, TJBakeBufferLease.Wrap(boneBuffer, visual.Name + "_bones"));
+                visual.BoneBuffer = boneBuffer;
+            }
+            else
+            {
+                tex = new Texture2D(boneCount * 3, frameCount, TextureFormat.RGBAHalf, false, true)
+                {
+                    name = visual.Name + "_bones", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+                };
+                tex.LoadRawTextureData(texels);
+                tex.Apply(false, true);
+                Own(owned, tex);
+                visual.BoneTexture = tex;
+            }
 
             visual.AnchorNames.AddRange(json.anchors);
             if (json.anchors.Count > 0)
@@ -89,8 +111,8 @@ namespace MemoriStudios.TJBake
                 Texture2D baseMap = LoadTexture(folder, m.baseColor, true, textures, owned, resolveTexture);
                 Texture2D normalMap = LoadTexture(folder, m.normal, false, textures, owned, resolveTexture);
                 Texture2D emissionMap = LoadTexture(folder, m.emission, true, textures, owned, resolveTexture);
-                visual.SkinnedMaterials[i] = MakeMaterial(SkinnedShaderName, m, baseMap, normalMap, emissionMap, tex, owned);
-                visual.RigidMaterials[i] = MakeMaterial(RigidShaderName, m, baseMap, normalMap, emissionMap, null, owned);
+                visual.SkinnedMaterials[i] = MakeMaterial(SkinnedShaderName, m, baseMap, normalMap, emissionMap, tex, boneBuffer, boneCount, owned);
+                visual.RigidMaterials[i] = MakeMaterial(RigidShaderName, m, baseMap, normalMap, emissionMap, null, null, 0, owned);
             }
 
             visual.LodSwitch = json.lodSwitch.ToArray();
@@ -124,8 +146,32 @@ namespace MemoriStudios.TJBake
             }
 
             if (!isRider && !string.IsNullOrEmpty(json.rider))
-                visual.Rider = Load(Path.Combine(folder, json.rider.TrimEnd('/', '\\')), owned, true, resolveTexture);
+                visual.Rider = Load(Path.Combine(folder, json.rider.TrimEnd('/', '\\')), owned, true, resolveTexture, useBoneBuffer);
             return visual;
+        }
+
+        /// <summary>
+        /// Packs <see cref="AnimBin.Read"/>'s raw half-float matrix bytes (24 bytes per bone) into two <see cref="uint4"/>s
+        /// (32 bytes, 16-byte aligned) per bone, two half floats per uint, for the <c>_TJBAKE_BONE_BUFFER</c> shader path.
+        /// </summary>
+        public static uint4[] PackBoneBuffer(byte[] texels, int boneCount, int frameCount)
+        {
+            int totalBones = checked(boneCount * frameCount);
+            if (texels.Length != totalBones * AnimBin.BytesPerBone)
+                throw new ArgumentException($"texels is {texels.Length} bytes, expected {totalBones * AnimBin.BytesPerBone}");
+            var packed = new uint4[totalBones * BoneBufferElementsPerBone];
+            for (int i = 0, src = 0, dst = 0; i < totalBones; i++, src += AnimBin.BytesPerBone, dst += BoneBufferElementsPerBone)
+            {
+                uint w0 = BitConverter.ToUInt32(texels, src);
+                uint w1 = BitConverter.ToUInt32(texels, src + 4);
+                uint w2 = BitConverter.ToUInt32(texels, src + 8);
+                uint w3 = BitConverter.ToUInt32(texels, src + 12);
+                uint w4 = BitConverter.ToUInt32(texels, src + 16);
+                uint w5 = BitConverter.ToUInt32(texels, src + 20);
+                packed[dst] = new uint4(w0, w1, w2, w3);
+                packed[dst + 1] = new uint4(w4, w5, 0u, 0u);
+            }
+            return packed;
         }
 
         #region Objects
@@ -181,7 +227,7 @@ namespace MemoriStudios.TJBake
             throw new GpuAnimFormatException(problem);
         }
 
-        private static Material MakeMaterial(string shaderName, MaterialJson m, Texture2D baseMap, Texture2D normalMap, Texture2D emissionMap, Texture2D boneTex, List<UnityEngine.Object> owned)
+        private static Material MakeMaterial(string shaderName, MaterialJson m, Texture2D baseMap, Texture2D normalMap, Texture2D emissionMap, Texture2D boneTex, GraphicsBuffer boneBuffer, int boneCount, List<UnityEngine.Object> owned)
         {
             Shader shader = Shader.Find(shaderName);
             if (shader == null) throw new GpuAnimFormatException($"shader {shaderName} is not in this build");
@@ -196,7 +242,16 @@ namespace MemoriStudios.TJBake
                 var glow = m.emissionColor != null && m.emissionColor.Length == 4 ? new Color(m.emissionColor[0], m.emissionColor[1], m.emissionColor[2], m.emissionColor[3]) : Color.white;
                 mat.SetTexture("_EmissionMap", emissionMap); mat.SetColor("_EmissionColor", glow); mat.EnableKeyword("_EMISSION");
             }
-            if (boneTex != null) mat.SetTexture("_BoneTex", boneTex);
+            if (boneBuffer != null)
+            {
+                mat.SetBuffer("_BoneBuffer", boneBuffer);
+                mat.SetFloat("_BoneCount", boneCount);
+                mat.EnableKeyword(BoneBufferKeyword);
+            }
+            else if (boneTex != null)
+            {
+                mat.SetTexture("_BoneTex", boneTex);
+            }
             if (m.transparent)
             {
                 mat.SetFloat("_Surface", 1f);

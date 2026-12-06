@@ -32,13 +32,15 @@ namespace MemoriStudios.TJBake
         public int FrameCount;
         public float Fps;
         public List<TJBakeSlot> Slots = new();
-        // RGBAHalf, width BoneCount * 3, height FrameCount, point sampled.
+        // RGBAHalf, width BoneCount * 3, height FrameCount, point sampled. Null when loaded with the opt-in bone buffer.
         public Texture2D BoneTexture;
+        // StructuredBuffer<uint4>, 2 uint4s (32 bytes) per bone per frame, half floats packed two per uint. Null by default.
+        public GraphicsBuffer BoneBuffer;
         public List<string> AnchorNames = new();
         // Frame-major: index = frame * AnchorCount + anchor. Empty when there are no anchors.
         public float3x4[] AnchorMatrices = System.Array.Empty<float3x4>();
         public int AnchorCount => AnchorNames.Count;
-        // Skinned (TJBake/Unit with _BoneTex) and rigid (URP Lit) material per unit.json material entry.
+        // Skinned (TJBake/Unit with _BoneTex or _BoneBuffer) and rigid (URP Lit) material per unit.json material entry.
         public Material[] SkinnedMaterials = System.Array.Empty<Material>();
         public Material[] RigidMaterials = System.Array.Empty<Material>();
         public List<TJBakeVariant> Variants = new();

@@ -44,6 +44,7 @@ Shader "TJBake/Unit"
         _QueueOffset("Queue offset", Float) = 0.0
 
         [NoScaleOffset] _BoneTex("Bone Matrices", 2D) = "black" {}
+        [HideInInspector] _BoneCount("Bone Count", Float) = 0
         [HideInInspector] _GpuAnimCur("Animation state", Vector) = (0, 0, 0, 0)
         [HideInInspector] _GpuAnimPrev("Previous clip state", Vector) = (0, 0, 0, 0)
 
@@ -85,6 +86,7 @@ Shader "TJBake/Unit"
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _RECEIVE_SHADOWS_OFF
+            #pragma multi_compile_local_vertex _ _TJBAKE_BONE_BUFFER
             #pragma shader_feature_local_fragment _SURFACE_TYPE_TRANSPARENT
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma shader_feature_local_fragment _ _ALPHAPREMULTIPLY_ON _ALPHAMODULATE_ON
@@ -232,6 +234,7 @@ Shader "TJBake/Unit"
             #pragma fragment TJBakeOutlineFragment
 
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile_local_vertex _ _TJBAKE_BONE_BUFFER
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -306,6 +309,7 @@ Shader "TJBake/Unit"
 
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_local_vertex _ _TJBAKE_BONE_BUFFER
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -363,6 +367,7 @@ Shader "TJBake/Unit"
             #pragma fragment DepthOnlyFragment
 
             #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma multi_compile_local_vertex _ _TJBAKE_BONE_BUFFER
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -410,6 +415,7 @@ Shader "TJBake/Unit"
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma multi_compile_local_vertex _ _TJBAKE_BONE_BUFFER
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
