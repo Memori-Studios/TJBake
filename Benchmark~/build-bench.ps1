@@ -12,12 +12,17 @@
   pwsh -File build-bench.ps1
 #>
 param(
-    [string]$Work = (Join-Path $env:LOCALAPPDATA 'TJBakeBench/project'),
+    # Default: one working copy per TJBake checkout, so builds from two checkouts or worktrees never share one.
+    [string]$Work = '',
     [int]$Vertices = 4000
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $repo = Split-Path $here -Parent
+if (-not $Work) {
+    $id = [Convert]::ToHexString([Security.Cryptography.SHA1]::HashData([Text.Encoding]::UTF8.GetBytes($repo.ToLowerInvariant()))).Substring(0, 8)
+    $Work = Join-Path $env:LOCALAPPDATA "TJBakeBench/project-$id"
+}
 $version = ((Get-Content (Join-Path $here 'ProjectSettings/ProjectVersion.txt') -TotalCount 1) -split ':\s*')[1].Trim()
 $unity = "C:\Program Files\Unity\Hub\Editor\$version\Editor\Unity.exe"
 if (-not (Test-Path $unity)) { throw "Unity $version is not installed at $unity" }

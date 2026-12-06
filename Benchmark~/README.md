@@ -30,7 +30,7 @@ The folder ends in `~`, so a project that installs TJBake never imports it.
 2. `pwsh -File run-bench.ps1 -Suite diagnose`. The player takes the whole screen at the panel's own resolution; the
    script waits until the PC has been idle 10 minutes (`-Force` skips that). On a screen that isn't 4K, `-RenderScale`
    multiplies the resolution: 1.25 on 3072x1728 renders 3840x2160, the video's 4K.
-3. Rows land in `results/<machine>-<date>.csv`.
+3. Rows land in `results/<machine>-<date>.csv`. Runs from several checkouts on one PC take turns at the screen.
 
 Player switches, for a single run: `-bench-host tjbake|gameobject`, `-bench-mode ramp|fixed`, `-bench-counts
 1000,5000`, `-bench-shadows off`, `-bench-ssao off`, `-bench-outlinepass off`, `-bench-still`, `-bench-lod auto`,

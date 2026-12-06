@@ -83,9 +83,15 @@ function Get-Fit($rows) {
 
 $players = @($Exe) + @($Compare | Where-Object { $_ })
 foreach ($p in $players) { if (-not (Test-Path $p)) { throw "No player at $p" } }
+# One player on screen at a time, across every checkout on this PC: two would share the GPU and the screen.
+# Windows frees the mutex if this script dies.
+$screen = [System.Threading.Mutex]::new($false, 'Local\TJBakeBenchScreen')
 foreach ($n in 1..([math]::Max($Repeat, 1))) {
     foreach ($extra in $runs) {
     foreach ($player in $players) {
+        try { if (-not $screen.WaitOne(0)) { Write-Host 'Waiting: another benchmark run has the screen.'; $null = $screen.WaitOne() } }
+        catch [System.Threading.AbandonedMutexException] { }
+        try {
         while (-not $Force -and [TJBakeBench.Idle]::Minutes() -lt $IdleMinutes) {
             Write-Host ("Waiting: the PC was used {0:N1} min ago (needs {1})." -f [TJBakeBench.Idle]::Minutes(), $IdleMinutes)
             Start-Sleep -Seconds 60
@@ -103,6 +109,7 @@ foreach ($n in 1..([math]::Max($Repeat, 1))) {
         $p = Start-Process -FilePath $player -ArgumentList $playerArgs -PassThru
         $null = $p.Handle
         if (-not $p.WaitForExit(20 * 60 * 1000)) { $p.Kill(); Write-Warning 'Run took over 20 minutes; stopped.' }
+        } finally { $screen.ReleaseMutex() }
         $rows = @(Import-Csv $csv | Select-Object -Skip $before)
         $result = $rows | Where-Object phase -eq 'result' | Select-Object -Last 1
         if ($result) {
