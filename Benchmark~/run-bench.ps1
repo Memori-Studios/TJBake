@@ -13,6 +13,8 @@
     fixed       TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
     passes      baseline, then SSAO and the outline pass both off: the cost of skinning alone.
     skip-passes side-by-side pairs for opt-in pass skipping: baseline vs outline pass off, and _UnitShadowOff vs shadow pass off at 500 m shadow distance.
+    lod         automatic LODs, an entity per LOD: here the CPU side limits the crowd, not the GPU.
+    lodone      automatic LODs drawn from each unit's root entity (TJBakeEntityOptions.LodsOnRoot).
 
 .EXAMPLE
   pwsh -File run-bench.ps1 -Suite diagnose
@@ -22,7 +24,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'skip-passes')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'skip-passes', 'lod', 'lodone')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -57,7 +59,9 @@ $results = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
-$suites = @{
+# Each suite is a list of runs, each run a list of player switches. Looked up, not returned from a switch statement:
+# that unrolls a one-run suite into its switches, and "baseline" into no run at all.
+$runs = @{
     baseline      = @(, @())
     passes        = @(@(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off'))
     'skip-passes' = @(
@@ -67,12 +71,13 @@ $suites = @{
         @('-bench-shadowdist', '500', '-bench-shadowpass', 'off')
     )
     fixed         = @(, @('-bench-mode', 'fixed'))
+    lod           = @(, @('-bench-lod', 'auto'))
+    lodone        = @(, @('-bench-lod', 'one'))
     diagnose      = @(
         @(), @('-bench-shadows', 'off'), @('-bench-shadowpass', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
     )
-}
-$runs = $suites[$Suite]
+}[$Suite]
 
 # N60 from a straight line through the run's steps between 4 and 25 ms: frame time grows in proportion to the crowd,
 # and the fit is far steadier than the ramp's own answer, which stops at the first noisy step past 1/60 s.
@@ -109,7 +114,8 @@ foreach ($n in 1..([math]::Max($Repeat, 1))) {
         $runLabel = (@($Label, $which, "editors-open=$editors") | Where-Object { $_ }) -join ' '
         $playerArgs = $screenArgs + @('-bench-max', '250000', '-bench-out', "`"$csv`"", '-bench-label', "`"$runLabel`"", '-logFile', "`"$(Join-Path $results 'last-run.log')`"")
         if ($extra -notcontains '-bench-renderscale') { $playerArgs += @('-bench-renderscale', [string]$RenderScale) }
-        $playerArgs += $extra
+        # A -Compare player from before LodsOnRoot has no "one": it runs the same LODs the stock way.
+        $playerArgs += if ($player -ne $Exe) { @($extra | ForEach-Object { if ($_ -eq 'one') { 'auto' } else { $_ } }) } else { $extra }
         Write-Host "Run: $($extra -join ' ') $which"
         # This run's rows are the ones after those already in the file: timestamps are whole seconds, and the previous
         # run's last rows can share this run's first second.

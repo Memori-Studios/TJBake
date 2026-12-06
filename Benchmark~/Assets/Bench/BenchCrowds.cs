@@ -51,13 +51,13 @@ namespace TJBakeBench
         public int Count => _units.Length;
         public int VerticesPerUnit { get; }
 
-        public TJBakeCrowd(string folder, bool outlinePass, bool shadowPass = true)
+        public TJBakeCrowd(string folder, bool outlinePass, bool shadowPass, bool lodsOnRoot)
         {
             _em = World.DefaultGameObjectInjectionWorld.EntityManager;
             var owned = new List<Object>();
             TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned);
             if (!outlinePass) visual.SetOutlinePassEnabled(false);
-            var options = new TJBakeEntityOptions { CastShadows = shadowPass };
+            var options = new TJBakeEntityOptions { CastShadows = shadowPass, LodsOnRoot = lodsOnRoot };
             _handle = TJBakeEntityBuilder.Build(_em, visual, options: options);
             _handle.OwnedObjects.AddRange(owned);
             _em.AddComponentData(_handle.Prefab, new BenchHome());

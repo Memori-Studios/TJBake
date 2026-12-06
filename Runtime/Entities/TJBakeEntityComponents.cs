@@ -1,6 +1,7 @@
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
+using UnityEngine;
 
 namespace MemoriStudios.TJBake.Entities
 {
@@ -66,7 +67,10 @@ namespace MemoriStudios.TJBake.Entities
     #endregion
 
     #region Meshes and attachments
-    /// <summary>On every skinned mesh entity of a visual: the animator root that drives it.</summary>
+    /// <summary>
+    /// On every entity that draws a skinned mesh of a visual: the animator root that drives it. A LOD0 of one mesh is
+    /// drawn by the root itself, which then names itself here.
+    /// </summary>
     public struct TJBakeMeshLink : IComponentData
     {
         public Entity Animator;
@@ -95,6 +99,46 @@ namespace MemoriStudios.TJBake.Entities
     public struct TJBakeRole : IComponentData
     {
         public TJBakePropRole Value;
+    }
+    #endregion
+
+    #region LODs on the root
+    /// <summary>On a root built with <see cref="TJBakeEntityOptions.LodsOnRoot"/>: what each LOD draws, LOD0 first.</summary>
+    [InternalBufferCapacity(4)]
+    public struct TJBakeLodMesh : IBufferElementData
+    {
+        public MaterialMeshInfo Value;
+    }
+
+    /// <summary>
+    /// Optional singleton: the view <see cref="TJBakeLodSystem"/> measures distance from. Without it the system reads
+    /// the main camera each frame. Write it each frame for another camera.
+    /// </summary>
+    public struct TJBakeLodView : IComponentData
+    {
+        public float3 Position;
+        // As Entities Graphics scales distance: 2 * tan(fov / 2) / QualitySettings.lodBias, or 2 * size / bias when orthographic.
+        public float DistanceScale;
+        public bool Orthographic;
+        // QualitySettings.maximumLODLevel: no LOD more detailed than this one is drawn.
+        public int MinLod;
+
+        public static TJBakeLodView From(Camera camera)
+        {
+            LODGroupExtensions.LODParams p = LODGroupExtensions.CalculateLODParams(camera);
+            return new TJBakeLodView { Position = p.cameraPos, DistanceScale = p.distanceScale, Orthographic = p.isOrtho, MinLod = QualitySettings.maximumLODLevel };
+        }
+
+        /// <summary>
+        /// The LOD of <paramref name="lodCount"/> that shows at a world point. Each of <paramref name="farEdges"/> is
+        /// where a LOD ends, as in <see cref="MeshLODGroupComponent.LODDistances0"/>.
+        /// </summary>
+        public int Pick(float3 point, float4 farEdges, int lodCount)
+        {
+            float distance = Orthographic ? DistanceScale : DistanceScale * math.distance(Position, point);
+            int lod = math.csum((int4)(distance >= farEdges));
+            return math.clamp(math.max(lod, MinLod), 0, lodCount - 1);
+        }
     }
     #endregion
 }
