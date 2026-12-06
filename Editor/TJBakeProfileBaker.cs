@@ -21,15 +21,38 @@ namespace MemoriStudios.TJBake.Editor
             if (string.IsNullOrEmpty(p.outputFolder)) problems.Add("Pick an output folder.");
             if (p.sourcePrefab.GetComponentsInChildren<SkinnedMeshRenderer>(false).Length == 0) problems.Add("The source prefab has no active SkinnedMeshRenderer.");
             int required = p.isRider ? TJBakeValidation.RiderSlotCount : TJBakeValidation.UnitSlotCount;
-            if (p.slots.Count < required) problems.Add($"{p.slots.Count} slots set up, at least {required} needed. Use Reset Slots.");
+            if (p.slots.Count < required) problems.Add($"{p.slots.Count} slots set up, at least {required} needed. Use Reset Slots or Fill Empty Slots.");
             for (int i = 0; i < p.slots.Count; i++)
             {
                 if (p.slots[i].clip == null) problems.Add($"Slot {i} ({p.slots[i].name}) has no clip.");
                 if (p.slots[i].loop && p.slots[i].returnToIdle) problems.Add($"Slot {i} ({p.slots[i].name}) cannot both loop and return.");
             }
             if (p.frameRate != 24 && p.frameRate != 30 && p.frameRate != 60) problems.Add("Frame rate must be 24, 30 or 60.");
-            if (p.lodSwitch.Count != p.lodPrefabs.Count) problems.Add($"Set one LOD switch height per LOD prefab ({p.lodPrefabs.Count}).");
-            if (p.lodPrefabs.Count > 2) problems.Add("At most two LOD prefabs (three LODs).");
+            if (p.autoLods)
+            {
+                if (p.isRider) problems.Add("A rider has one LOD and cannot use automatic LODs.");
+                if (p.lodPrefabs.Count > 0) problems.Add("Automatic LODs cannot be combined with LOD prefabs. Clear LOD prefabs or turn Automatic LODs off.");
+                if (p.autoLodKeep <= 0f || p.autoLodKeep >= 1f) problems.Add("Auto LOD1 keep must be between 0 and 1.");
+                if (p.autoLodSwitch <= 0f || p.autoLodSwitch >= 1f) problems.Add("Auto LOD1 switch height must be between 0 and 1.");
+                if (p.autoLod2Vertices < 0) problems.Add("Auto LOD2 vertex budget cannot be negative.");
+                if (p.autoLod2Vertices > 0 && (p.autoLod2Switch <= 0f || p.autoLod2Switch >= 1f || p.autoLod2Switch >= p.autoLodSwitch))
+                    problems.Add("Auto LOD2 switch height must be above 0 and below Auto LOD1 switch height.");
+            }
+            else
+            {
+                if (p.isRider && p.lodPrefabs.Count > 0) problems.Add("A rider has one LOD and cannot use LOD prefabs.");
+                if (p.lodSwitch.Count != p.lodPrefabs.Count) problems.Add($"Set one LOD switch height per LOD prefab ({p.lodPrefabs.Count}).");
+                if (p.lodPrefabs.Count > 2) problems.Add("At most two LOD prefabs (three LODs).");
+                for (int i = 0; i < p.lodSwitch.Count; i++)
+                {
+                    float h = p.lodSwitch[i];
+                    if (h <= 0f || h >= 1f || (i > 0 && h >= p.lodSwitch[i - 1]))
+                    {
+                        problems.Add("LOD switch heights must be descending fractions between 0 and 1.");
+                        break;
+                    }
+                }
+            }
             var anchorNames = new HashSet<string>();
             foreach (TJBakeProfile.Anchor a in p.anchors)
             {
@@ -81,8 +104,19 @@ namespace MemoriStudios.TJBake.Editor
                 UnitName = p.unitName, IsRider = p.isRider, OutputFolder = p.outputFolder, Fps = p.frameRate,
                 RootScale = p.rootScale, Root = root, BakerName = "TJBake " + PackageVersion(),
             };
-            foreach (GameObject lod in p.lodPrefabs) request.LodRoots.Add(Spawn(lod, preview));
-            request.LodSwitch.AddRange(p.lodSwitch);
+            if (p.autoLods)
+            {
+                request.AutoLodKeep = p.autoLodKeep;
+                request.AutoLodSwitch = p.autoLodSwitch;
+                request.AutoLodKeepSeams = p.autoLodKeepSeams;
+                request.AutoLod2Vertices = p.autoLod2Vertices;
+                request.AutoLod2Switch = p.autoLod2Switch;
+            }
+            else
+            {
+                foreach (GameObject lod in p.lodPrefabs) request.LodRoots.Add(Spawn(lod, preview));
+                request.LodSwitch.AddRange(p.lodSwitch);
+            }
             foreach (TJBakeProfile.Slot s in p.slots)
                 request.Slots.Add(new TJBakeSlotRequest { Name = s.name, Clip = s.clip, Loop = s.loop, ReturnToIdle = s.returnToIdle, ReturnAt = s.returnAt });
             foreach (TJBakeProfile.Anchor a in p.anchors)
@@ -135,6 +169,65 @@ namespace MemoriStudios.TJBake.Editor
                     if (best != null) break;
                 }
                 if (best != null) { s.clip = best; filled++; }
+            }
+            return filled;
+        }
+
+        /// <summary>
+        /// Pads the slot list to the contract's required count if short, then fills every empty slot with the nearest
+        /// originally-filled slot of the same kind (loop, return-to-idle, or hold), falling back to slot 0's clip or the
+        /// first filled slot. Returns how many slots received a clip.
+        /// </summary>
+        public static int FillEmptySlots(TJBakeProfile p)
+        {
+            if (p == null) return 0;
+            AnimationClip fallback = p.slots.Count > 0 && p.slots[0] != null && p.slots[0].clip != null ? p.slots[0].clip : null;
+            if (fallback == null)
+            {
+                for (int i = 0; i < p.slots.Count; i++)
+                    if (p.slots[i] != null && p.slots[i].clip != null) { fallback = p.slots[i].clip; break; }
+            }
+            if (fallback == null) return 0;
+
+            int originalCount = p.slots.Count;
+            var originalClips = new AnimationClip[originalCount];
+            var originalLoop = new bool[originalCount];
+            var originalReturn = new bool[originalCount];
+            for (int i = 0; i < originalCount; i++)
+            {
+                if (p.slots[i] == null) continue;
+                originalClips[i] = p.slots[i].clip;
+                originalLoop[i] = p.slots[i].loop;
+                originalReturn[i] = p.slots[i].returnToIdle;
+            }
+
+            int required = p.isRider ? TJBakeValidation.RiderSlotCount : TJBakeValidation.UnitSlotCount;
+            for (int i = p.slots.Count; i < required; i++)
+            {
+                TJBakeContract.SlotKind(i, p.isRider, out bool loop, out bool returns);
+                p.slots.Add(new TJBakeProfile.Slot { name = TJBakeContract.SlotName(i, p.isRider), loop = loop, returnToIdle = returns });
+            }
+
+            int filled = 0;
+            for (int i = 0; i < p.slots.Count; i++)
+            {
+                TJBakeProfile.Slot s = p.slots[i];
+                if (s == null || s.clip != null) continue;
+                AnimationClip best = null;
+                int bestDistance = int.MaxValue;
+                for (int j = 0; j < originalCount; j++)
+                {
+                    if (originalClips[j] == null) continue;
+                    if (originalLoop[j] != s.loop || originalReturn[j] != s.returnToIdle) continue;
+                    int d = Math.Abs(j - i);
+                    if (d < bestDistance)
+                    {
+                        bestDistance = d;
+                        best = originalClips[j];
+                    }
+                }
+                s.clip = best ?? fallback;
+                filled++;
             }
             return filled;
         }

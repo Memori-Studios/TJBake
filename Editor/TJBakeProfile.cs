@@ -50,6 +50,22 @@ namespace MemoriStudios.TJBake.Editor
         public List<GameObject> lodPrefabs = new();
         [Tooltip("Screen-height fraction below which each next LOD shows, one per LOD prefab, descending.")]
         public List<float> lodSwitch = new();
+        [Tooltip("Generate LOD1 (and optionally LOD2) by simplifying LOD0 instead of supplying LOD prefabs.")]
+        public bool autoLods;
+        [Range(0.01f, 0.99f)]
+        [Tooltip("Share of LOD0 triangles to keep in the automatic LOD1 (0 to 1).")]
+        public float autoLodKeep = 0.25f;
+        [Range(0.001f, 0.99f)]
+        [Tooltip("Screen-height fraction below which the automatic LOD1 shows.")]
+        public float autoLodSwitch = 0.1f;
+        [Tooltip("Keep UV and normal seams when simplifying, for textured meshes instead of palette-atlas meshes.")]
+        public bool autoLodKeepSeams;
+        [Min(0)]
+        [Tooltip("Target vertex count across each variant's automatic LOD2 meshes; 0 skips LOD2.")]
+        public int autoLod2Vertices = 500;
+        [Range(0.001f, 0.99f)]
+        [Tooltip("Screen-height fraction below which the automatic LOD2 shows; must be below Auto Lod Switch.")]
+        public float autoLod2Switch = 0.03f;
         [Tooltip("Uniform scale baked into the bones, so the visual's own root stays at 1.")]
         public float rootScale = 1f;
         public int frameRate = 30;

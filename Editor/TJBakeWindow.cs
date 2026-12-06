@@ -53,7 +53,7 @@ namespace MemoriStudios.TJBake.Editor
             Section("Source");
             Prop("unitName"); Prop("isRider"); Prop("sourcePrefab"); Prop("rootScale"); Prop("frameRate");
             Section("Level of detail");
-            Prop("lodPrefabs"); Prop("lodSwitch");
+            DrawLodSection();
             Section("Slots");
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -73,6 +73,19 @@ namespace MemoriStudios.TJBake.Editor
                     EditorUtility.SetDirty(profile);
                     _so.Update();
                     _report = $"Filled {n} empty slot(s) by clip name. Check each one.";
+                }
+                if (GUILayout.Button(new GUIContent("Fill Empty Slots", "Pads to the required slot count and fills empty slots with the nearest filled clip of the same kind, or slot 0's clip.")))
+                {
+                    _so.ApplyModifiedProperties();
+                    Undo.RecordObject(profile, "Fill empty TJBake slots");
+                    int n = TJBakeProfileBaker.FillEmptySlots(profile);
+                    EditorUtility.SetDirty(profile);
+                    _so.Update();
+                    _report = n > 0
+                        ? $"Filled {n} empty slot(s) from existing clips."
+                        : profile.slots.Exists(s => s != null && s.clip != null)
+                            ? "Every required slot already has a clip."
+                            : "Assign a clip to at least one slot first.";
                 }
             }
             Prop("slots");
@@ -112,6 +125,41 @@ namespace MemoriStudios.TJBake.Editor
         }
 
         private void Prop(string name) => EditorGUILayout.PropertyField(_so.FindProperty(name), true);
+
+        private void DrawLodSection()
+        {
+            if (profile.isRider && !profile.autoLods && profile.lodPrefabs.Count == 0)
+            {
+                EditorGUILayout.HelpBox("Riders bake with a single LOD.", MessageType.None);
+                return;
+            }
+            if (profile.isRider)
+                EditorGUILayout.HelpBox("Riders bake with a single LOD; turn off Automatic LODs and clear LOD prefabs.", MessageType.Warning);
+            Prop("autoLods");
+            if (profile.autoLods)
+            {
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    Prop("autoLodKeep");
+                    Prop("autoLodSwitch");
+                    Prop("autoLodKeepSeams");
+                    Prop("autoLod2Vertices");
+                    using (new EditorGUI.DisabledScope(profile.autoLod2Vertices <= 0))
+                        Prop("autoLod2Switch");
+                }
+                if (profile.lodPrefabs.Count > 0)
+                {
+                    EditorGUILayout.HelpBox("Automatic LODs cannot be combined with LOD prefabs. Clear LOD prefabs or turn Automatic LODs off.", MessageType.Warning);
+                    Prop("lodPrefabs");
+                    Prop("lodSwitch");
+                }
+            }
+            else
+            {
+                Prop("lodPrefabs");
+                Prop("lodSwitch");
+            }
+        }
 
         private void DrawAnchorPicker()
         {

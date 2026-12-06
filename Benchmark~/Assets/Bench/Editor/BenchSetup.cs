@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using MemoriStudios.TJBake;
 using MemoriStudios.TJBake.Editor;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -45,13 +44,13 @@ namespace TJBakeBench.Editor
             Save(walk, Generated + "/Walk.anim");
             AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPathWithClip(Generated + "/Figure.controller", walk);
             rig.AddComponent<Animator>().runtimeAnimatorController = controller;
-            PrefabUtility.SaveAsPrefabAsset(rig, Generated + "/Resources/FigureGameObject.prefab");
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(rig, Generated + "/Resources/FigureGameObject.prefab");
+            UnityEngine.Object.DestroyImmediate(rig);
 
             var report = new StringBuilder();
-            TJBakeSampler.Bake(Request(rig, walk, Path.Combine(bakeRoot, "Figure"), autoLods: false), report);
-            TJBakeSampler.Bake(Request(rig, walk, Path.Combine(bakeRoot, "FigureLod"), autoLods: true), report);
+            report.Append(BakeProfile(prefab, walk, Path.Combine(bakeRoot, "Figure"), autoLods: false));
+            report.Append(BakeProfile(prefab, walk, Path.Combine(bakeRoot, "FigureLod"), autoLods: true));
             File.WriteAllText(Path.Combine(bakeRoot, "build.txt"), BuildStamp(vertices));
-            UnityEngine.Object.DestroyImmediate(rig);
 
             var runner = new GameObject("Bench");
             runner.AddComponent<BenchRunner>();
@@ -92,24 +91,32 @@ namespace TJBakeBench.Editor
             Debug.Log($"[bench] reimported URP settings: global settings {(loaded != null ? "found" : "still missing")}");
         }
 
-        private static TJBakeRequest Request(GameObject rig, AnimationClip walk, string folder, bool autoLods)
+        private static string BakeProfile(GameObject prefab, AnimationClip walk, string folder, bool autoLods)
         {
-            var r = new TJBakeRequest { UnitName = "Figure", OutputFolder = folder, Root = rig, Fps = 30 };
-            // A unit bake needs the whole positional slot table (TJBakeContract); every slot plays the walk, slot 0 by default.
-            for (int i = 0; i < TJBakeContract.UnitSlotNames.Length; i++)
+            var profile = ScriptableObject.CreateInstance<TJBakeProfile>();
+            try
             {
-                TJBakeContract.SlotKind(i, false, out bool loop, out bool returns);
-                r.Slots.Add(new TJBakeSlotRequest { Name = TJBakeContract.UnitSlotNames[i], Clip = walk, Loop = loop, ReturnToIdle = returns });
+                profile.unitName = "Figure";
+                profile.sourcePrefab = prefab;
+                profile.outputFolder = folder;
+                profile.frameRate = 30;
+                profile.slots.Add(new TJBakeProfile.Slot { name = "idle", clip = walk, loop = true });
+                TJBakeProfileBaker.FillEmptySlots(profile);
+                if (autoLods)
+                {
+                    profile.autoLods = true;
+                    profile.autoLodKeep = 0.3f;
+                    profile.autoLodSwitch = 0.08f;
+                    profile.autoLodKeepSeams = true;
+                    profile.autoLod2Vertices = 500;
+                    profile.autoLod2Switch = 0.025f;
+                }
+                return TJBakeProfileBaker.Bake(profile);
             }
-            if (autoLods)
+            finally
             {
-                r.AutoLodKeep = 0.3f;
-                r.AutoLodSwitch = 0.08f;
-                r.AutoLodKeepSeams = true;
-                r.AutoLod2Vertices = 500;
-                r.AutoLod2Switch = 0.025f;
+                UnityEngine.Object.DestroyImmediate(profile);
             }
-            return r;
         }
 
         private static Material MakeMaterial()

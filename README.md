@@ -47,7 +47,9 @@ https://github.com/Memori-Studios/TJBake.git
    prefab and guesses a clip for each slot by name.
 3. Check every slot. Each slot has a clip and a kind: it loops, it plays once and returns to idle, or it plays once and
    holds its last frame (deaths). A returning slot hands back at `returnAt`, a fraction of the clip: the time of a clip event whose function or string
-   parameter contains `ReturnToIdle`, otherwise 0.9. You can also type it in.
+   parameter contains `ReturnToIdle`, otherwise 0.9. You can also type it in. If the character only has one clip (or a
+   few), press **Fill Empty Slots** to pad to the contract's slot count and fill empty slots from the nearest filled
+   clip of the same kind, falling back to slot 0's clip.
 4. Add anchors for anything the character holds or wears (`Add anchor at bone`), then list the props under
    **Attachments**: a prop prefab, the anchor it follows, and its role. A prop built from several meshes bakes as one
    attachment per material.
@@ -55,14 +57,18 @@ https://github.com/Memori-Studios/TJBake.git
 6. Press **Check**, then **Bake**, then **Preview** to watch it play in the Scene view.
 
 Optional: add lower-detail prefabs that share the same bone names as LOD1 and LOD2, with a screen-height switch for
-each, and a rider profile for a mounted unit (the mount needs a `saddle` attachment).
+each, or tick **Auto Lods** under **Level of detail** to generate them automatically from LOD0 (off by default; see
+below), and a rider profile for a mounted unit (the mount needs a `saddle` attachment).
 
-A bake from code can make its own LOD1 instead: `TJBakeRequest.AutoLodKeep` (the share of triangles to keep, such as
-0.25) and `AutoLodSwitch` (the screen height below which it shows). Each LOD0 mesh of each variant gets a lighter copy.
-It can add a LOD2 as well: `AutoLod2Vertices` (about how many vertices each variant's LOD2 meshes have in all) and
-`AutoLod2Switch` (its screen height). `AutoLod2Folds` names bones whose weights move to their nearest kept parent, such
-as `TJBakeFigure.FoldsFar` for a Synty rig, and each LOD2 vertex keeps its two strongest bones. `AutoLodKeepSeams` simplifies a textured or
-atlas mesh as it is, keeping its UV and normal seams, instead of colouring each new triangle with one UV.
+Automatic LODs simplify each LOD0 mesh into a lighter LOD1 (`autoLodKeep` / `TJBakeRequest.AutoLodKeep`, the share of
+triangles to keep, such as 0.25, and `autoLodSwitch` / `AutoLodSwitch`, the screen height below which it shows) and
+optionally a LOD2 (`autoLod2Vertices` / `AutoLod2Vertices`, the target vertex count across each variant's LOD2 meshes,
+0 to skip, and `autoLod2Switch` / `AutoLod2Switch`). `autoLodKeepSeams` / `AutoLodKeepSeams` simplifies a textured or
+atlas mesh as it is, keeping its UV and normal seams, instead of colouring each new triangle with one UV. From code,
+`AutoLod2Folds` can also name bones whose weights move to their nearest kept parent, such as `TJBakeFigure.FoldsFar`
+for a Synty rig, and each LOD2 vertex keeps its two strongest bones. In the benchmark (4K, 3,696-vertex figure; see
+[Benchmark~/README.md](Benchmark~/README.md)), automatic LODs raise the 60 fps crowd almost tenfold on an RTX 5080
+(16,490 → 162,030 units) and ×5.6 on an RTX 3080 (9,380 → 52,390).
 
 ## Play on Entities
 

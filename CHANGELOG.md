@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Automatic LODs in `TJBakeProfile` and `Window > TJBake` (#6). Tick **Auto Lods** under **Level of detail** to pass
+  `autoLodKeep`, `autoLodSwitch`, `autoLodKeepSeams`, `autoLod2Vertices` and `autoLod2Switch` through
+  `TJBakeProfileBaker` without writing code. Off by default, so existing profiles bake unchanged.
+- Fill empty slots in `Window > TJBake` and `TJBakeProfileBaker.FillEmptySlots` (#6): pads a short slot table to the
+  contract's required count and fills each empty slot with the nearest filled clip of the same kind, falling back to
+  slot 0's clip (or the first filled slot), so a one-clip character bakes without filling all 13 slots by hand. The
+  baked file format is unchanged.
+
 ## [0.3.0] - 2026-12-02
 
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in
