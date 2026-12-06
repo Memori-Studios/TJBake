@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Opt-in helpers to skip passes that draw nothing (#2): `TJBakeVisualLoader.SetOutlinePassEnabled` / `SetSilhouette`
+  and `TJBakeVisual.SetOutlinePassEnabled` / `SetSilhouette` toggle `TJBake/Unit`'s `UniversalForwardOnly` Outline pass
+  (and keep it aligned with `_UnitSilhouette`), and `TJBakeEntityOptions.CastShadows = false` sets
+  `ShadowCastingMode.Off` on the render description so no `ShadowCaster` draw is issued. Defaults are unchanged.
+
 ## [0.3.0] - 2026-12-02
 
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in

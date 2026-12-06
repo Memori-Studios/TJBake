@@ -45,6 +45,26 @@ namespace MemoriStudios.TJBake
         // Screen-height fractions below which the next LOD shows; one fewer than the LOD count.
         public float[] LodSwitch = System.Array.Empty<float>();
         public TJBakeVisual Rider;
+
+        /// <summary>
+        /// Switches the <c>TJBake/Unit</c> Outline pass on or off for every skinned material of this visual (and its
+        /// rider when <paramref name="includeRider"/> is true). Opt-in: loaded visuals leave the pass enabled.
+        /// </summary>
+        public void SetOutlinePassEnabled(bool enabled, bool includeRider = true)
+        {
+            foreach (Material m in SkinnedMaterials) TJBakeVisualLoader.SetOutlinePassEnabled(m, enabled);
+            if (includeRider) Rider?.SetOutlinePassEnabled(enabled, true);
+        }
+
+        /// <summary>
+        /// Sets <c>_UnitSilhouette</c> and matches the Outline pass to it for every skinned material of this visual (and
+        /// its rider when <paramref name="includeRider"/> is true): non-zero enables the pass, 0 disables it.
+        /// </summary>
+        public void SetSilhouette(int bit, bool includeRider = true)
+        {
+            foreach (Material m in SkinnedMaterials) TJBakeVisualLoader.SetSilhouette(m, bit);
+            if (includeRider) Rider?.SetSilhouette(bit, true);
+        }
     }
 
     public sealed class TJBakeVariant

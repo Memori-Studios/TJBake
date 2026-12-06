@@ -17,6 +17,32 @@ namespace MemoriStudios.TJBake
         public const string ManifestName = "unit.json";
         public const string SkinnedShaderName = "TJBake/Unit";
         public const string RigidShaderName = "Universal Render Pipeline/Lit";
+        public const string OutlinePassName = "UniversalForwardOnly";
+        public static readonly int SilhouettePropertyId = Shader.PropertyToID("_UnitSilhouette");
+
+        /// <summary>
+        /// Switches the <c>TJBake/Unit</c> Outline pass (<c>UniversalForwardOnly</c>) on or off for one material.
+        /// Turning it off skips the second full-mesh draw when a unit shows no outline. Opt-in: loaded materials leave
+        /// the pass on so hosts that set <c>_UnitSilhouette</c> later keep working unchanged.
+        /// </summary>
+        public static void SetOutlinePassEnabled(Material material, bool enabled)
+        {
+            if (material == null) return;
+            material.SetShaderPassEnabled(OutlinePassName, enabled);
+        }
+
+        /// <summary>
+        /// Sets <c>_UnitSilhouette</c> on one <c>TJBake/Unit</c> material and matches its Outline pass to it: a
+        /// non-zero stencil bit (such as 4 or 8) enables the Outline pass; 0 clears the bit and disables the pass so
+        /// non-outlined units pay no extra draw.
+        /// </summary>
+        public static void SetSilhouette(Material material, int bit)
+        {
+            if (material == null) return;
+            int clamped = math.max(0, bit);
+            material.SetFloat(SilhouettePropertyId, clamped);
+            material.SetShaderPassEnabled(OutlinePassName, clamped != 0);
+        }
 
         /// <summary>Reads and validates the manifest only, as a boot-time check does. Returns null and an error on any problem.</summary>
         public static UnitJson ReadManifest(string folder, out string error, bool hostTextures = false)
