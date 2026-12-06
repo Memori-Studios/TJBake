@@ -31,6 +31,9 @@ param(
     [int]$Repeat = 1,
     [int]$IdleMinutes = 10,
     [string]$Label = '',
+    # Above 0, adds -bench-snap to every run of -Exe: units past this many metres show whole baked frames. The -Compare
+    # player runs without it, so with one player as both, the pair is the same build with and without snapping.
+    [double]$Snap = 0,
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -57,9 +60,9 @@ New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
 $runs = switch ($Suite) {
-    'baseline' { , @() }
+    'baseline' { , (, @()) }
     'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
-    'fixed'    { , @('-bench-mode', 'fixed') }
+    'fixed'    { , (, @('-bench-mode', 'fixed')) }
     'diagnose' {
         @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
@@ -88,7 +91,9 @@ foreach ($p in $players) { if (-not (Test-Path $p)) { throw "No player at $p" } 
 $screen = [System.Threading.Mutex]::new($false, 'Local\TJBakeBenchScreen')
 foreach ($n in 1..([math]::Max($Repeat, 1))) {
     foreach ($extra in $runs) {
-    foreach ($player in $players) {
+    foreach ($index in 0..($players.Count - 1)) {
+        $player = $players[$index]
+        $snapArgs = if ($Snap -gt 0 -and $index -eq 0) { @('-bench-snap', [string]$Snap) } else { @() }
         try { if (-not $screen.WaitOne(0)) { Write-Host 'Waiting: another benchmark run has the screen.'; $null = $screen.WaitOne() } }
         catch [System.Threading.AbandonedMutexException] { }
         try {
@@ -98,11 +103,12 @@ foreach ($n in 1..([math]::Max($Repeat, 1))) {
         }
         $editors = @(Get-Process Unity -ErrorAction SilentlyContinue).Count
         $which = if ($players.Count -gt 1) { "player=" + (Split-Path (Split-Path $player -Parent) -Leaf) } else { '' }
-        $runLabel = (@($Label, $which, "editors-open=$editors") | Where-Object { $_ }) -join ' '
+        $runLabel = (@($Label, $which, ($snapArgs -join '=').TrimStart('-'), "editors-open=$editors") | Where-Object { $_ }) -join ' '
         $playerArgs = $screenArgs + @('-bench-max', '250000', '-bench-out', "`"$csv`"", '-bench-label', "`"$runLabel`"", '-logFile', "`"$(Join-Path $results 'last-run.log')`"")
         if ($extra -notcontains '-bench-renderscale') { $playerArgs += @('-bench-renderscale', [string]$RenderScale) }
         $playerArgs += $extra
-        Write-Host "Run: $($extra -join ' ') $which"
+        $playerArgs += $snapArgs
+        Write-Host "Run: $(($extra + $snapArgs) -join ' ') $which"
         # This run's rows are the ones after those already in the file: timestamps are whole seconds, and the previous
         # run's last rows can share this run's first second.
         $before = if (Test-Path $csv) { @(Import-Csv $csv).Count } else { 0 }

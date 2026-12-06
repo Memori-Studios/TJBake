@@ -58,6 +58,17 @@ namespace MemoriStudios.TJBake.Entities
         public BlobAssetReference<TJBakeAnchorBlob> Blob;
     }
 
+    /// <summary>
+    /// Optional singleton, off when absent. Units farther than <see cref="Distance"/> from <see cref="ViewPosition"/>
+    /// show whole baked frames (<see cref="TJBakePlayback.Snap"/>), which halves the shader's bone loads. The game
+    /// writes the camera's position each frame. A distance of 0 or less snaps nothing.
+    /// </summary>
+    public struct TJBakeFarSnap : IComponentData
+    {
+        public float3 ViewPosition;
+        public float Distance;
+    }
+
     /// <summary>On a mount's root: the rider prefab its saddle carries. <see cref="TJBakeEntityBuilder.Spawn"/> seats it.</summary>
     public struct TJBakeRiderPrefab : IComponentData
     {

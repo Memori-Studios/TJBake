@@ -18,6 +18,8 @@ namespace MemoriStudios.TJBake.Entities
         public void OnUpdate(ref SystemState state)
         {
             new PlaybackJob { DeltaTime = SystemAPI.Time.DeltaTime }.ScheduleParallel();
+            if (SystemAPI.TryGetSingleton(out TJBakeFarSnap snap) && snap.Distance > 0f)
+                new FarSnapJob { ViewPosition = snap.ViewPosition, DistanceSq = snap.Distance * snap.Distance }.ScheduleParallel();
         }
 
         private struct BufferClips : ITJBakeClips
@@ -48,6 +50,22 @@ namespace MemoriStudios.TJBake.Entities
                     control.Slot = anim.Playback.CurrentSlot;
                     anim.RequestedSlot = control.Slot;
                 }
+            }
+        }
+
+        /// <summary>Snaps far units to whole frames. The frame position keeps its fraction, so no time is lost.</summary>
+        [BurstCompile]
+        public partial struct FarSnapJob : IJobEntity
+        {
+            public float3 ViewPosition;
+            public float DistanceSq;
+
+            // The position is last frame's: transforms update after playback.
+            private void Execute(ref TJBakeAnimState anim, in LocalToWorld transform)
+            {
+                if (math.distancesq(transform.Position, ViewPosition) <= DistanceSq) return;
+                anim.Playback.Current = TJBakePlayback.Snap(anim.Playback.Current);
+                anim.Playback.Previous = TJBakePlayback.Snap(anim.Playback.Previous);
             }
         }
     }

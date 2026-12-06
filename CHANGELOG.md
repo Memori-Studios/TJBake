@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `TJBake/Unit` loads fewer bone rows (#3). A state whose lerp is 0 loads row A alone, 12 texel loads a vertex instead
+  of 24: a held last frame, a one-frame clip, a snapped unit. A previous clip at weight 1 is loaded alone. What is
+  drawn does not change.
+- Far units can show whole baked frames, off by default (#3). With Entities, create a `TJBakeFarSnap` singleton and
+  write the camera's position into it each frame: units farther than its `Distance` get their nearer row with no lerp
+  (`TJBakePlayback.Snap`), so they take the 12-load path and their pose steps at the bake's frame rate. Props follow
+  the same snapped pose. The benchmark's switch is `-bench-snap <metres>` (`run-bench.ps1 -Snap`).
+
 ## [0.3.0] - 2026-12-02
 
 - An Entities host (Tabletop Tavern IDEA-929). With `com.unity.entities` and `com.unity.entities.graphics` 1.3 or later in

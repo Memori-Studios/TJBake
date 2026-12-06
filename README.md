@@ -120,6 +120,9 @@ public class SpawnBakedUnits : MonoBehaviour
 - **Variants** are one prefab each: `Build(em, visual, variant)`.
 - **A rider** is built with its mount. `Spawn` seats a copy on the mount's saddle prop; `em.Instantiate` alone leaves
   it off, for a game that seats riders its own way (`TJBakeRiderPrefab` names the rider prefab).
+- **Far units on whole frames** (optional): create a `TJBakeFarSnap` singleton and write the camera's position into
+  `ViewPosition` each frame. Units farther than `Distance` show their nearer baked frame with no blend between
+  frames, which halves the shader's bone loads; their pose steps at the bake's frame rate. Without it nothing snaps.
 - **Your own components on props:** `TJBakeEntityOptions.AttachmentBuilt` runs once per prop with the entity that
   carries its mesh, its role and its tag. `MeshOnChild` puts a prop's mesh one level below its follower.
 - **Clean up** with `TJBakeEntityHandle.Dispose(em)` while the world exists. It destroys the prefabs, unregisters the

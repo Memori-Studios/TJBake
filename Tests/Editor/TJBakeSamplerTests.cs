@@ -7,6 +7,7 @@ using MemoriStudios.TJBake.Format;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace MemoriStudios.TJBake.Tests
 {
@@ -189,6 +190,74 @@ namespace MemoriStudios.TJBake.Tests
             TJBakePlayback.Play(ref s, slots, 1, 0f);
             Assert.That(s.CurrentFrame, Is.EqualTo(10f), "playing the slot again starts it from its first frame");
         }
+
+        [Test]
+        public void Playback_SnapKeepsTheNearerRowAndTheWeight()
+        {
+            Assert.That(TJBakePlayback.Snap(new float4(4f, 5f, 0.25f, 0.5f)), Is.EqualTo(new float4(4f, 4f, 0f, 0.5f)));
+            Assert.That(TJBakePlayback.Snap(new float4(4f, 5f, 0.75f, 1f)), Is.EqualTo(new float4(5f, 5f, 0f, 1f)));
+            // A loop's last row wraps to its first.
+            Assert.That(TJBakePlayback.Snap(new float4(9f, 0f, 0.5f, 1f)), Is.EqualTo(new float4(0f, 0f, 0f, 1f)));
+            Assert.That(TJBakePlayback.Snap(float4.zero), Is.EqualTo(float4.zero), "bind pose stays bind pose");
+        }
+
+        #region Shader
+        // The shader skips row B at a lerp of 0 and the current clip under a previous clip at weight 1. Each skipped
+        // path must draw, bit for bit in a float target, what the full path draws for the same pose.
+        [Test]
+        public void Shader_SkippedRowsDrawWhatTheFullPathDraws()
+        {
+            if (GraphicsSettings.currentRenderPipeline == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                Assert.Ignore("needs a render pipeline and a graphics device");
+            GameObject root = Rig(out Transform bone1, out AnimationClip clip);
+            TJBakeSampler.Bake(RiderRequest(root, clip, bone1), new StringBuilder());
+            root.SetActive(false);
+            TJBakeVisual visual = TJBakeVisualLoader.Load(_dir, _objects, true);
+            TJBakeMeshRef body = visual.Variants[0].Lods[0].Meshes[0];
+            Material material = visual.SkinnedMaterials[body.MaterialIndex];
+            material.SetFloat("_Cull", 0f);
+
+            var go = Track(new GameObject("Baked"));
+            go.AddComponent<MeshFilter>().sharedMesh = body.Mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.localBounds = body.Bounds;
+
+            var camera = Track(new GameObject("Camera")).AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.transform.position = new Vector3(3f, 1.5f, -3f);
+            camera.transform.LookAt(new Vector3(0f, 1f, 0.5f));
+
+            float rest = visual.Slots[2].Start, bent = rest + visual.Slots[2].Count - 1;
+            byte[] full = Shot(camera, renderer, new float4(bent, bent, 0.5f, 1f), float4.zero);
+            byte[] restShot = Shot(camera, renderer, new float4(rest, rest, 0.5f, 1f), float4.zero);
+            Assert.That(full, Is.Not.EqualTo(restShot), "the picture shows the pose, so the comparisons below mean something");
+
+            Assert.That(Shot(camera, renderer, new float4(bent, rest, 0f, 1f), float4.zero), Is.EqualTo(full), "lerp 0 draws row A alone");
+            Assert.That(Shot(camera, renderer, new float4(bent, rest, 0f, 1f), new float4(rest, rest, 0.5f, 0f)), Is.EqualTo(full), "a previous clip at weight 0 is not drawn");
+            Assert.That(Shot(camera, renderer, new float4(rest, rest, 0.5f, 1f), new float4(bent, rest, 0f, 1f)), Is.EqualTo(full), "a previous clip at weight 1 is drawn alone");
+        }
+
+        private byte[] Shot(Camera camera, Renderer renderer, float4 current, float4 previous)
+        {
+            var block = new MaterialPropertyBlock();
+            block.SetVector("_GpuAnimCur", (Vector4)current);
+            block.SetVector("_GpuAnimPrev", (Vector4)previous);
+            renderer.SetPropertyBlock(block);
+            RenderTexture target = Track(new RenderTexture(128, 128, 24, RenderTextureFormat.ARGBFloat));
+            camera.targetTexture = target;
+            camera.Render();
+            // Unset before teardown destroys the texture.
+            camera.targetTexture = null;
+            RenderTexture active = RenderTexture.active;
+            RenderTexture.active = target;
+            var image = Track(new Texture2D(target.width, target.height, TextureFormat.RGBAFloat, false, true));
+            image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            RenderTexture.active = active;
+            return image.GetRawTextureData();
+        }
+        #endregion
 
         private static float3x4 Bone(byte[] texels, int bones, int row, int bone)
         {

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using MemoriStudios.TJBake.Entities;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -35,6 +36,7 @@ namespace TJBakeBench
         private Transform _ground;
         private string _csvPath;
         private string _build = "";
+        private Entity _snap;
         private readonly FrameTiming[] _timing = new FrameTiming[1];
 
         private void Start()
@@ -50,6 +52,7 @@ namespace TJBakeBench
             BuildScene();
             ApplyRenderOptions();
             World.DefaultGameObjectInjectionWorld.EntityManager.CreateSingleton(new BenchMove { Enabled = _options.Move });
+            if (_options.Snap > 0f) _snap = World.DefaultGameObjectInjectionWorld.EntityManager.CreateSingleton<TJBakeFarSnap>();
             _crowd = _options.Host switch
             {
                 "gameobject" => new GameObjectCrowd(Resources.Load<GameObject>("FigureGameObject")),
@@ -60,6 +63,14 @@ namespace TJBakeBench
         }
 
         private void LateUpdate() => _crowd?.LateTick();
+
+        // The camera moves when the crowd grows, so the snap's view position follows it every frame.
+        private void Update()
+        {
+            if (_snap == Entity.Null) return;
+            World.DefaultGameObjectInjectionWorld.EntityManager.SetComponentData(_snap,
+                new TJBakeFarSnap { ViewPosition = _camera.transform.position, Distance = _options.Snap });
+        }
 
         private void OnDestroy() => _crowd?.Dispose();
 

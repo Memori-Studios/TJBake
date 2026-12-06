@@ -152,6 +152,16 @@ namespace MemoriStudios.TJBake
             return new float4(clip.Start + a, clip.Start + b, local - a, weight);
         }
 
+        /// <summary>
+        /// A state vector's nearer row alone, with no lerp, so the shader loads one row instead of two. The pose then
+        /// steps at the bake's frame rate. For units too far away to show it.
+        /// </summary>
+        public static float4 Snap(float4 vector)
+        {
+            float row = vector.z < 0.5f ? vector.x : vector.y;
+            return new float4(row, row, 0f, vector.w);
+        }
+
         /// <summary>The anchor transform for this frame, blended the way the shader blends bone rows.</summary>
         public static float3x4 SampleAnchor(TJBakeVisual visual, int anchor, in TJBakePlaybackState s)
         {
