@@ -9,6 +9,10 @@
   contract's required count and fills each empty slot with the nearest filled clip of the same kind, falling back to
   slot 0's clip (or the first filled slot), so a one-clip character bakes without filling all 13 slots by hand. The
   baked file format is unchanged.
+- Opt-in helpers to skip passes that draw nothing (#2): `TJBakeVisualLoader.SetOutlinePassEnabled` / `SetSilhouette`
+  and `TJBakeVisual.SetOutlinePassEnabled` / `SetSilhouette` toggle `TJBake/Unit`'s `UniversalForwardOnly` Outline pass
+  (and keep it aligned with `_UnitSilhouette`), and `TJBakeEntityOptions.CastShadows = false` sets
+  `ShadowCastingMode.Off` on the render description so no `ShadowCaster` draw is issued. Defaults are unchanged.
 
 ## [0.3.0] - 2026-12-02
 

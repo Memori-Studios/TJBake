@@ -128,6 +128,11 @@ public class SpawnBakedUnits : MonoBehaviour
   it off, for a game that seats riders its own way (`TJBakeRiderPrefab` names the rider prefab).
 - **Your own components on props:** `TJBakeEntityOptions.AttachmentBuilt` runs once per prop with the entity that
   carries its mesh, its role and its tag. `MeshOnChild` puts a prop's mesh one level below its follower.
+- **Skip unused passes (opt-in):** loaded visuals keep the `TJBake/Unit` Outline pass (`UniversalForwardOnly`) and
+  shadow casting on by default. Call `visual.SetOutlinePassEnabled(false)` (or `visual.SetSilhouette(0)` /
+  `TJBakeVisualLoader.SetSilhouette(material, bit)`) to disable the Outline pass on materials that show no outline and
+  re-enable it when setting a stencil silhouette bit. Set `TJBakeEntityOptions.CastShadows = false` to drop the
+  `ShadowCaster` draw (`ShadowCastingMode.Off`) instead of collapsing vertices in the shader with `_UnitShadowOff`.
 - **Clean up** with `TJBakeEntityHandle.Dispose(em)` while the world exists. It destroys the prefabs, unregisters the
   meshes and materials, frees the anchor data and destroys `OwnedObjects`.
 

@@ -14,6 +14,11 @@ namespace TJBakeBench
         public string Mode = "ramp";
         public List<int> Counts = new() { 1000, 5000, 10000, 20000, 30000 };
         public bool Shadows = true;
+        public bool ShadowPass = true;
+        // > 0 overrides the URP asset's shadow distance (metres) for this run, e.g. to pull a distant crowd into the cascades.
+        public float ShadowDistance;
+        // True sets the shader global _UnitShadowOff = 1 (the old vertex-collapse path, for comparing against ShadowPass = false).
+        public bool UnitShadowOff;
         public bool Ssao = true;
         public bool OutlinePass = true;
         public bool Move = true;
@@ -47,6 +52,9 @@ namespace TJBakeBench
                         foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries)) o.Counts.Add(int.Parse(part, CultureInfo.InvariantCulture));
                         break;
                     case "-bench-shadows": o.Shadows = On(value); break;
+                    case "-bench-shadowpass": o.ShadowPass = On(value); break;
+                    case "-bench-shadowdist": o.ShadowDistance = float.Parse(value, CultureInfo.InvariantCulture); break;
+                    case "-bench-unitshadowoff": o.UnitShadowOff = string.IsNullOrEmpty(value) || On(value); break;
                     case "-bench-ssao": o.Ssao = On(value); break;
                     case "-bench-outlinepass": o.OutlinePass = On(value); break;
                     case "-bench-still": o.Move = false; break;
@@ -64,7 +72,9 @@ namespace TJBakeBench
         private static bool On(string value) => value != "off" && value != "0" && value != "false";
 
         public string Describe() =>
-            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} ssao={OnOff(Ssao)} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}";
+            $"host={Host} lod={Lod} shadows={OnOff(Shadows)} shadowpass={OnOff(ShadowPass)} ssao={OnOff(Ssao)} outlinepass={OnOff(OutlinePass)} move={OnOff(Move)}"
+            + (ShadowDistance > 0f ? $" shadowdist={ShadowDistance.ToString("0.#", CultureInfo.InvariantCulture)}" : "")
+            + (UnitShadowOff ? " unitshadowoff=on" : "");
 
         private static string OnOff(bool b) => b ? "on" : "off";
     }

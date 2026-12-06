@@ -16,6 +16,16 @@ namespace MemoriStudios.TJBake.Entities
         public RenderMeshDescription Render = new RenderMeshDescription(ShadowCastingMode.On, receiveShadows: true,
             motionVectorGenerationMode: MotionVectorGenerationMode.Object, layer: 0, renderingLayerMask: 1);
 
+        /// <summary>
+        /// False sets <see cref="ShadowCastingMode.Off"/> on <see cref="Render"/> so no ShadowCaster draw is issued,
+        /// avoiding the full-vertex shadow draw that <c>_UnitShadowOff</c> still pays. True by default.
+        /// </summary>
+        public bool CastShadows
+        {
+            get => Render.FilterSettings.ShadowCastingMode != ShadowCastingMode.Off;
+            set => Render.FilterSettings.ShadowCastingMode = value ? ShadowCastingMode.On : ShadowCastingMode.Off;
+        }
+
         // True puts that attachment's mesh on a child of its follower instead of on the follower itself.
         public Func<TJBakeAttachment, bool> MeshOnChild;
 

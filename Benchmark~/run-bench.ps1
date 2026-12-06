@@ -10,8 +10,9 @@
     baseline  TJBake's Entities host, everything on, ramp to N60.
     diagnose  baseline, then each switch on its own (shadows, SSAO, outline pass, still, auto LODs, 1080p), then the
               GameObject baseline.
-    fixed     TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
-    passes    baseline, then SSAO and the outline pass both off: the cost of skinning alone.
+    fixed       TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
+    passes      baseline, then SSAO and the outline pass both off: the cost of skinning alone.
+    skip-passes side-by-side pairs for opt-in pass skipping: baseline vs outline pass off, and _UnitShadowOff vs shadow pass off at 500 m shadow distance.
 
 .EXAMPLE
   pwsh -File run-bench.ps1 -Suite diagnose
@@ -21,7 +22,7 @@
   pwsh -File run-bench.ps1 -Suite baseline -Repeat 3 -Compare Build/Before/TJBakeBench.exe
 #>
 param(
-    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes')][string]$Suite = 'baseline',
+    [ValidateSet('baseline', 'diagnose', 'fixed', 'passes', 'skip-passes')][string]$Suite = 'baseline',
     [string]$Exe = (Join-Path $PSScriptRoot 'Build/Windows/TJBakeBench.exe'),
     # A second player to alternate with run by run, so a before/after pair sees the same background load. This PC is
     # shared with other sessions' Editors: runs minutes apart can differ by half, runs side by side by a few percent.
@@ -56,15 +57,22 @@ $results = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
-$runs = switch ($Suite) {
-    'baseline' { , @() }
-    'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
-    'fixed'    { , @('-bench-mode', 'fixed') }
-    'diagnose' {
-        @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
+$suites = @{
+    baseline      = @(, @())
+    passes        = @(@(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off'))
+    'skip-passes' = @(
+        @(),
+        @('-bench-outlinepass', 'off'),
+        @('-bench-shadowdist', '500', '-bench-unitshadowoff'),
+        @('-bench-shadowdist', '500', '-bench-shadowpass', 'off')
+    )
+    fixed         = @(, @('-bench-mode', 'fixed'))
+    diagnose      = @(
+        @(), @('-bench-shadows', 'off'), @('-bench-shadowpass', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
-    }
+    )
 }
+$runs = $suites[$Suite]
 
 # N60 from a straight line through the run's steps between 4 and 25 ms: frame time grows in proportion to the crowd,
 # and the fit is far steadier than the ramp's own answer, which stops at the first noisy step past 1/60 s.

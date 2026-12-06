@@ -190,6 +190,55 @@ namespace MemoriStudios.TJBake.Tests
             Assert.That(s.CurrentFrame, Is.EqualTo(10f), "playing the slot again starts it from its first frame");
         }
 
+        [Test]
+        public void VisualLoader_LeavesOutlinePassOnByDefaultAndSwitchesItWithSilhouette()
+        {
+            GameObject root = Rig(out Transform bone1, out AnimationClip clip);
+            TJBakeSampler.Bake(RiderRequest(root, clip, bone1), new StringBuilder());
+            TJBakeVisual visual = TJBakeVisualLoader.Load(_dir, _objects, isRider: true);
+            Assert.That(visual.SkinnedMaterials.Length, Is.GreaterThan(0));
+            Material mat = visual.SkinnedMaterials[0];
+
+            // Opt-in rule: loaded materials keep the Outline pass on and _UnitSilhouette at 0.
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.True);
+            Assert.That(mat.GetFloat(TJBakeVisualLoader.SilhouettePropertyId), Is.EqualTo(0f));
+
+            // Switching the pass off and on directly.
+            visual.SetOutlinePassEnabled(false);
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.False);
+            visual.SetOutlinePassEnabled(true);
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.True);
+
+            // SetSilhouette pairs _UnitSilhouette with the Outline pass.
+            visual.SetSilhouette(0);
+            Assert.That(mat.GetFloat(TJBakeVisualLoader.SilhouettePropertyId), Is.EqualTo(0f));
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.False);
+
+            visual.SetSilhouette(4);
+            Assert.That(mat.GetFloat(TJBakeVisualLoader.SilhouettePropertyId), Is.EqualTo(4f));
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.True);
+
+            TJBakeVisualLoader.SetSilhouette(mat, 8);
+            Assert.That(mat.GetFloat(TJBakeVisualLoader.SilhouettePropertyId), Is.EqualTo(8f));
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.True);
+
+            TJBakeVisualLoader.SetSilhouette(mat, 0);
+            Assert.That(mat.GetFloat(TJBakeVisualLoader.SilhouettePropertyId), Is.EqualTo(0f));
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.False);
+
+            // Null material is a safe no-op, and includeRider controls rider propagation.
+            TJBakeVisualLoader.SetOutlinePassEnabled(null, false);
+            TJBakeVisualLoader.SetSilhouette(null, 4);
+            var riderMat = Track(new Material(mat));
+            var mount = new TJBakeVisual { SkinnedMaterials = new[] { mat }, Rider = new TJBakeVisual { SkinnedMaterials = new[] { riderMat } } };
+            mount.SetSilhouette(4, includeRider: false);
+            Assert.That(mat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.True);
+            Assert.That(riderMat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.False);
+            mount.SetSilhouette(8, includeRider: true);
+            Assert.That(riderMat.GetShaderPassEnabled(TJBakeVisualLoader.OutlinePassName), Is.True);
+            Assert.That(riderMat.GetFloat(TJBakeVisualLoader.SilhouettePropertyId), Is.EqualTo(8f));
+        }
+
         private static float3x4 Bone(byte[] texels, int bones, int row, int bone)
         {
             int o = (row * bones + bone) * AnimBin.BytesPerBone;

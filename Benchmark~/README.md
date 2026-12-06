@@ -33,7 +33,8 @@ The folder ends in `~`, so a project that installs TJBake never imports it.
 3. Rows land in `results/<machine>-<date>.csv`. Runs from several checkouts on one PC take turns at the screen.
 
 Player switches, for a single run: `-bench-host tjbake|gameobject`, `-bench-mode ramp|fixed`, `-bench-counts
-1000,5000`, `-bench-shadows off`, `-bench-ssao off`, `-bench-outlinepass off`, `-bench-still`, `-bench-lod auto`,
+1000,5000`, `-bench-shadows off`, `-bench-shadowpass off`, `-bench-shadowdist <m>`, `-bench-unitshadowoff`,
+`-bench-ssao off`, `-bench-outlinepass off`, `-bench-still`, `-bench-lod auto`,
 `-bench-renderscale <x>`, `-bench-out <csv>`, `-bench-label <text>`, `-bench-shot <png>` (an off-screen picture of the first step).
 
 ## Reading the numbers

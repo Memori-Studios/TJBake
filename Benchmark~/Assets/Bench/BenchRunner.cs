@@ -35,6 +35,7 @@ namespace TJBakeBench
         private Transform _ground;
         private string _csvPath;
         private string _build = "";
+        private float _savedShadowDistance = -1f;
         private readonly FrameTiming[] _timing = new FrameTiming[1];
 
         private void Start()
@@ -53,7 +54,7 @@ namespace TJBakeBench
             _crowd = _options.Host switch
             {
                 "gameobject" => new GameObjectCrowd(Resources.Load<GameObject>("FigureGameObject")),
-                _ => new TJBakeCrowd(Path.Combine(Application.streamingAssetsPath, BakeFolder, _options.Lod == "auto" ? "FigureLod" : "Figure"), _options.OutlinePass),
+                _ => new TJBakeCrowd(Path.Combine(Application.streamingAssetsPath, BakeFolder, _options.Lod == "auto" ? "FigureLod" : "Figure"), _options.OutlinePass, _options.ShadowPass),
             };
             Debug.Log($"[bench] {_options.Describe()} screen={Screen.width}x{Screen.height} scale={_options.RenderScale} out={_csvPath}");
             StartCoroutine(_options.Mode == "fixed" ? Fixed() : Ramp());
@@ -61,7 +62,13 @@ namespace TJBakeBench
 
         private void LateUpdate() => _crowd?.LateTick();
 
-        private void OnDestroy() => _crowd?.Dispose();
+        private void OnDestroy()
+        {
+            if (_savedShadowDistance >= 0f && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+                urp.shadowDistance = _savedShadowDistance;
+            if (_options != null && _options.UnitShadowOff) Shader.SetGlobalFloat("_UnitShadowOff", 0f);
+            _crowd?.Dispose();
+        }
 
         #region Runs
         private IEnumerator Ramp()
@@ -197,7 +204,16 @@ namespace TJBakeBench
 
         private void ApplyRenderOptions()
         {
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.renderScale = _options.RenderScale;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                urp.renderScale = _options.RenderScale;
+                if (_options.ShadowDistance > 0f)
+                {
+                    _savedShadowDistance = urp.shadowDistance;
+                    urp.shadowDistance = _options.ShadowDistance;
+                }
+            }
+            Shader.SetGlobalFloat("_UnitShadowOff", _options.UnitShadowOff ? 1f : 0f);
             if (!_options.Shadows) _sun.shadows = LightShadows.None;
             if (!_options.Ssao)
                 foreach (ScriptableRendererFeature feature in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>())
@@ -230,6 +246,14 @@ namespace TJBakeBench
             if (header) sb.AppendLine("utc,machine,gpu,cpu,api,screen,render,build,host,lod,shadows,ssao,outlinepass,move,verts,phase,count,frames,median_ms,p90_ms,cpu_main_ms,cpu_render_ms,gpu_ms,label");
             string Csv(string v) => "\"" + (v ?? "").Replace("\"", "'") + "\"";
             string F(float v) => v.ToString("F3", CultureInfo.InvariantCulture);
+            string rowLabel = _options.Label ?? "";
+            if (!_options.ShadowPass) rowLabel = string.IsNullOrEmpty(rowLabel) ? "shadowpass=off" : rowLabel + " shadowpass=off";
+            if (_options.UnitShadowOff) rowLabel = string.IsNullOrEmpty(rowLabel) ? "unitshadowoff=on" : rowLabel + " unitshadowoff=on";
+            if (_options.ShadowDistance > 0f)
+            {
+                string sd = "shadowdist=" + _options.ShadowDistance.ToString("0.#", CultureInfo.InvariantCulture);
+                rowLabel = string.IsNullOrEmpty(rowLabel) ? sd : rowLabel + " " + sd;
+            }
             sb.Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)).Append(',')
               .Append(Csv(SystemInfo.deviceName)).Append(',').Append(Csv(SystemInfo.graphicsDeviceName)).Append(',')
               .Append(Csv(SystemInfo.processorType)).Append(',').Append(Csv(SystemInfo.graphicsDeviceType.ToString())).Append(',')
@@ -241,7 +265,7 @@ namespace TJBakeBench
               .Append(_options.Move ? "on" : "off").Append(',').Append(_crowd?.VerticesPerUnit ?? 0).Append(',')
               .Append(phase).Append(',').Append(count).Append(',').Append(s.Frames).Append(',')
               .Append(F(s.MedianMs)).Append(',').Append(F(s.P90Ms)).Append(',').Append(F(s.MainMs)).Append(',')
-              .Append(F(s.RenderMs)).Append(',').Append(F(s.GpuMs)).Append(',').Append(Csv(_options.Label)).AppendLine();
+              .Append(F(s.RenderMs)).Append(',').Append(F(s.GpuMs)).Append(',').Append(Csv(rowLabel)).AppendLine();
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_csvPath)) ?? ".");
             File.AppendAllText(_csvPath, sb.ToString());
         }

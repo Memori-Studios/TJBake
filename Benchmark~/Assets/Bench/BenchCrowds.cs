@@ -51,14 +51,14 @@ namespace TJBakeBench
         public int Count => _units.Length;
         public int VerticesPerUnit { get; }
 
-        public TJBakeCrowd(string folder, bool outlinePass)
+        public TJBakeCrowd(string folder, bool outlinePass, bool shadowPass = true)
         {
             _em = World.DefaultGameObjectInjectionWorld.EntityManager;
             var owned = new List<Object>();
             TJBakeVisual visual = TJBakeVisualLoader.Load(folder, owned);
-            if (!outlinePass)
-                foreach (Material m in visual.SkinnedMaterials) m.SetShaderPassEnabled("UniversalForwardOnly", false);
-            _handle = TJBakeEntityBuilder.Build(_em, visual);
+            if (!outlinePass) visual.SetOutlinePassEnabled(false);
+            var options = new TJBakeEntityOptions { CastShadows = shadowPass };
+            _handle = TJBakeEntityBuilder.Build(_em, visual, options: options);
             _handle.OwnedObjects.AddRange(owned);
             _em.AddComponentData(_handle.Prefab, new BenchHome());
             foreach (TJBakeMeshRef m in visual.Variants[0].Lods[0].Meshes) VerticesPerUnit += m.Mesh.vertexCount;
