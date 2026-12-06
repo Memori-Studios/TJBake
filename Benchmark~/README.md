@@ -25,7 +25,7 @@ The folder ends in `~`, so a project that installs TJBake never imports it.
 
 1. `pwsh -File build-bench.ps1` (Unity 6000.3). Unity can't open a project whose path has a folder ending in `~`
    (no package script binds, so URP never loads), so the script mirrors this folder to
-   `%LOCALAPPDATA%\TJBakeBench\project`, points it at this checkout of TJBake and builds there into `Build/Windows`.
+   `%LOCALAPPDATA%\TJBakeBench\project-<id>` (one per checkout), points it at this checkout of TJBake and builds there into `Build/Windows`.
    To work on the benchmark in the Editor, open that working copy and copy changes back.
 2. `pwsh -File run-bench.ps1 -Suite diagnose`. The player takes the whole screen at the panel's own resolution; the
    script waits until the PC has been idle 10 minutes (`-Force` skips that). On a screen that isn't 4K, `-RenderScale`
