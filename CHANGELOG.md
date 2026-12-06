@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- `TJBake/Unit`'s DepthNormals pre-pass (what SSAO asks URP for) can skin with fewer bones (#8). The global
-  `_UnitPrepassBones` (1 to 3) keeps that many of each vertex's strongest bones in that pass alone. Unset, the default,
-  it reads 0 and the pass poses every vertex as before. Not for a renderer with depth priming, where the pre-pass's depth
-  must match the picture's. Without a normal map the pass no longer declares a tangent input; the picture is the same.
+- `TJBake/Unit`'s DepthNormals pre-pass (what SSAO asks URP for) no longer declares a tangent input without a normal
+  map (#8). The picture is the same. The pass costs by the vertices it draws, not by its skinning: skinning it with one
+  bone gained nothing, so no fewer-bones option was added. See the benchmark's README.
 
 ## [0.3.0] - 2026-12-02
 

@@ -54,23 +54,4 @@ void TJBakeSkin(float4 boneIndices, float4 boneWeights, inout float3 positionOS,
     tangentOS = normalize(mul(rot, tangentOS));
 }
 
-// Global, set by the host: how many of a vertex's bones the DepthNormals pre-pass skins with, 1 to 3. Unset reads 0:
-// every bone, so the pre-pass poses a vertex exactly as the picture does.
-float _UnitPrepassBones;
-
-// A vertex's weights for the DepthNormals pre-pass: its first _UnitPrepassBones influences, which a bake writes
-// strongest first, scaled back to a whole. A weight of 0 loads no bone rows.
-float4 TJBakePrepassWeights(float4 boneWeights)
-{
-    float4 weights = boneWeights;
-    UNITY_BRANCH
-    if (_UnitPrepassBones > 0.5)
-    {
-        float4 kept = boneWeights * step(float4(0.5, 1.5, 2.5, 3.5), _UnitPrepassBones);
-        float sum = kept.x + kept.y + kept.z + kept.w;
-        weights = sum > 0.0 ? kept / sum : boneWeights;
-    }
-    return weights;
-}
-
 #endif

@@ -12,8 +12,7 @@
               GameObject baseline.
     fixed     TJBake at fixed counts (1k, 5k, 10k, 20k, 30k).
     passes    baseline, then SSAO and the outline pass both off: the cost of skinning alone.
-    prepass   baseline, then the DepthNormals pre-pass on 2 bones and on 1, then SSAO with no pre-pass (from depth,
-              after the opaques) and SSAO off.
+    prepass   baseline, then SSAO with no pre-pass (from depth, after the opaques), then SSAO off.
 
 .EXAMPLE
   pwsh -File run-bench.ps1 -Suite diagnose
@@ -60,16 +59,17 @@ $results = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
-$runs = switch ($Suite) {
+# @(...) keeps a suite of one run a list of one: assigned bare, PowerShell unwraps it and 'baseline' runs nothing.
+$runs = @(switch ($Suite) {
     'baseline' { , @() }
     'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
     'fixed'    { , @('-bench-mode', 'fixed') }
-    'prepass'  { @(), @('-bench-prepassbones', '2'), @('-bench-prepassbones', '1'), @('-bench-ssao', 'afteropaque'), @('-bench-ssao', 'off') }
+    'prepass'  { @(), @('-bench-ssao', 'afteropaque'), @('-bench-ssao', 'off') }
     'diagnose' {
         @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
     }
-}
+})
 
 # N60 from a straight line through the run's steps between 4 and 25 ms: frame time grows in proportion to the crowd,
 # and the fit is far steadier than the ramp's own answer, which stops at the first noisy step past 1/60 s.

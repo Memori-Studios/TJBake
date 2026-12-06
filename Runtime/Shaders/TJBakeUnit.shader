@@ -446,7 +446,7 @@ Shader "TJBake/Unit"
                 a.normal = v.normalOS;
                 UNITY_TRANSFER_INSTANCE_ID(v, a);
                 float3 p = a.positionOS.xyz, n = a.normal, t = a.tangentOS.xyz;
-                TJBakeSkin(v.boneIndices, TJBakePrepassWeights(v.boneWeights), p, n, t);
+                TJBakeSkin(v.boneIndices, v.boneWeights, p, n, t);
                 a.positionOS.xyz = p;
                 a.normal = n;
                 a.tangentOS.xyz = t;

@@ -199,7 +199,6 @@ namespace TJBakeBench
         {
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.renderScale = _options.RenderScale;
             if (!_options.Shadows) _sun.shadows = LightShadows.None;
-            Shader.SetGlobalFloat("_UnitPrepassBones", _options.PrepassBones);
             foreach (ScriptableRendererFeature feature in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>())
             {
                 if (feature.GetType().Name != "ScreenSpaceAmbientOcclusion") continue;
