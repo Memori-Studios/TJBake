@@ -57,11 +57,12 @@ $results = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force $results | Out-Null
 $csv = Join-Path $results ("{0}-{1}.csv" -f $env:COMPUTERNAME.ToLower(), (Get-Date -Format 'yyyy-MM-dd'))
 
+# A suite of one run is wrapped twice: the switch unrolls one level, and the loop below must still get the run whole.
 $runs = switch ($Suite) {
-    'baseline' { , @() }
+    'baseline' { , (, @()) }
     'passes'   { @(), @('-bench-ssao', 'off', '-bench-outlinepass', 'off') }
-    'fixed'    { , @('-bench-mode', 'fixed') }
-    'packed'   { , @('-bench-bones', 'packed') }
+    'fixed'    { , (, @('-bench-mode', 'fixed')) }
+    'packed'   { , (, @('-bench-bones', 'packed')) }
     'diagnose' {
         @(), @('-bench-shadows', 'off'), @('-bench-ssao', 'off'), @('-bench-outlinepass', 'off'), @('-bench-still'),
         @('-bench-lod', 'auto'), @('-bench-renderscale', $scale1080), @('-bench-host', 'gameobject')
