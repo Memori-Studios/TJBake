@@ -10,11 +10,18 @@ namespace MemoriStudios.TJBake.Format
         public GpuAnimFormatException(string message) : base(message) { }
     }
 
-    /// <summary>anim.bin: "TJBA", one row per frame, 3 half4 rows per bone. Readers bounds-check every count against the file.</summary>
+    /// <summary>
+    /// anim.bin: "TJBA", one row per frame, 3 half4 rows per bone. Version 1 holds the rows as they are. Version 2 holds
+    /// each of a row's halves down the frames as the difference from the frame before (the first as is), every low byte
+    /// and then every high byte, which a download's compression packs about a third smaller; <see cref="Read"/> gives
+    /// back the same rows from either. Readers bounds-check every count against the file.
+    /// </summary>
     public static class AnimBin
     {
         public const int HeaderSize = 32;
         public const int BytesPerBone = 24;
+        public const uint Version = 2;
+        private const int HalvesPerBone = BytesPerBone / 2;
         public const int MaxBones = 5461;
         public const int MaxFrames = 16384;
         private static readonly byte[] Magic = { (byte)'T', (byte)'J', (byte)'B', (byte)'A' };
@@ -25,7 +32,7 @@ namespace MemoriStudios.TJBake.Format
             if (file.Length < HeaderSize) throw new GpuAnimFormatException("anim.bin is shorter than its header");
             CheckMagic(file, Magic, "anim.bin");
             uint version = BitConverter.ToUInt32(file, 4);
-            if (version != 1) throw new GpuAnimFormatException($"anim.bin version {version} is not 1");
+            if (version != 1 && version != 2) throw new GpuAnimFormatException($"anim.bin version {version} is not 1 or 2");
             boneCount = checked((int)BitConverter.ToUInt32(file, 8));
             frameCount = checked((int)BitConverter.ToUInt32(file, 12));
             if (boneCount < 1 || boneCount > MaxBones) throw new GpuAnimFormatException($"anim.bin boneCount {boneCount} is outside 1 to {MaxBones}");
@@ -33,7 +40,8 @@ namespace MemoriStudios.TJBake.Format
             long expected = HeaderSize + (long)frameCount * boneCount * BytesPerBone;
             if (file.Length != expected) throw new GpuAnimFormatException($"anim.bin is {file.Length} bytes, expected {expected}");
             var data = new byte[file.Length - HeaderSize];
-            Buffer.BlockCopy(file, HeaderSize, data, 0, data.Length);
+            if (version == 1) Buffer.BlockCopy(file, HeaderSize, data, 0, data.Length);
+            else Undifference(file, data, frameCount, boneCount * HalvesPerBone);
             return data;
         }
 
@@ -41,25 +49,61 @@ namespace MemoriStudios.TJBake.Format
         public static void Write(string path, int boneCount, int frameCount, float3x4[] matrices)
         {
             if (matrices.Length != boneCount * frameCount) throw new ArgumentException("matrix count does not match boneCount * frameCount");
+            int columns = boneCount * HalvesPerBone;
+            var halves = new ushort[matrices.Length * HalvesPerBone];
+            int at = 0;
+            foreach (float3x4 m in matrices)
+            {
+                HalfRow(halves, ref at, m.c0.x, m.c1.x, m.c2.x, m.c3.x);
+                HalfRow(halves, ref at, m.c0.y, m.c1.y, m.c2.y, m.c3.y);
+                HalfRow(halves, ref at, m.c0.z, m.c1.z, m.c2.z, m.c3.z);
+            }
+            var body = new byte[halves.Length * 2];
+            for (int c = 0; c < columns; c++)
+            {
+                ushort before = 0;
+                for (int f = 0; f < frameCount; f++)
+                {
+                    ushort value = halves[f * columns + c];
+                    ushort difference = (ushort)(value - before);
+                    before = value;
+                    body[c * frameCount + f] = (byte)difference;
+                    body[halves.Length + c * frameCount + f] = (byte)(difference >> 8);
+                }
+            }
             using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
             using var w = new BinaryWriter(fs);
             w.Write(Magic);
-            w.Write(1u);
+            w.Write(Version);
             w.Write((uint)boneCount);
             w.Write((uint)frameCount);
             w.Write(new byte[HeaderSize - 16]);
-            foreach (float3x4 m in matrices)
+            w.Write(body);
+        }
+
+        // Turns version 2's differences back into the rows: data holds frameCount rows of columns halves, two bytes each.
+        private static void Undifference(byte[] file, byte[] data, int frameCount, int columns)
+        {
+            int highs = HeaderSize + frameCount * columns;
+            for (int c = 0; c < columns; c++)
             {
-                WriteHalfRow(w, m.c0.x, m.c1.x, m.c2.x, m.c3.x);
-                WriteHalfRow(w, m.c0.y, m.c1.y, m.c2.y, m.c3.y);
-                WriteHalfRow(w, m.c0.z, m.c1.z, m.c2.z, m.c3.z);
+                int low = HeaderSize + c * frameCount, high = highs + c * frameCount;
+                ushort value = 0;
+                for (int f = 0; f < frameCount; f++)
+                {
+                    value = (ushort)(value + (file[low + f] | file[high + f] << 8));
+                    int o = (f * columns + c) * 2;
+                    data[o] = (byte)value;
+                    data[o + 1] = (byte)(value >> 8);
+                }
             }
         }
 
-        private static void WriteHalfRow(BinaryWriter w, float a, float b, float c, float d)
+        private static void HalfRow(ushort[] halves, ref int at, float a, float b, float c, float d)
         {
-            // f32tof16 returns the 16 bits in a uint; the file stores two bytes per value.
-            w.Write((ushort)math.f32tof16(a)); w.Write((ushort)math.f32tof16(b)); w.Write((ushort)math.f32tof16(c)); w.Write((ushort)math.f32tof16(d));
+            // f32tof16 returns the 16 bits in a uint.
+            halves[at++] = (ushort)math.f32tof16(a); halves[at++] = (ushort)math.f32tof16(b);
+            halves[at++] = (ushort)math.f32tof16(c); halves[at++] = (ushort)math.f32tof16(d);
         }
 
         internal static void CheckMagic(byte[] file, byte[] magic, string name)

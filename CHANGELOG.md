@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- anim.bin version 2: each half of a bone's rows is stored down the frames as the difference from the frame before, low
+  bytes then high bytes. `AnimBin.Read` gives back the same bytes from version 1 or 2 (checked on all 65 Goblin Hunt
+  figures), and Steam's download of the animation drops about a third (Goblin Hunt: 64 to 42 MB). `FallsMark` gains
+  ", anim 2", so every figure bakes again in the new format (Goblin Hunt GH-1036).
+
 - Automatic LODs in `TJBakeProfile` and `Window > TJBake` (#6). Tick **Auto Lods** under **Level of detail** to pass
   `autoLodKeep`, `autoLodSwitch`, `autoLodKeepSeams`, `autoLod2Vertices` and `autoLod2Switch` through
   `TJBakeProfileBaker` without writing code. Off by default, so existing profiles bake unchanged.
