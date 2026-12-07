@@ -171,7 +171,8 @@ namespace MemoriStudios.TJBake
             var info = new FileInfo(path);
             if (!info.Exists) throw new GpuAnimFormatException($"{file} is missing");
             if (info.Length > limit) throw new GpuAnimFormatException($"{file} is {info.Length / (1024 * 1024)} MB, the limit is {limit / (1024 * 1024)} MB");
-            return File.ReadAllBytes(path);
+            byte[] bytes = File.ReadAllBytes(path);
+            return PackedFile.IsPacked(bytes) ? PackedFile.Unpack(bytes, file, limit) : bytes;
         }
 
         private static Texture2D LoadTexture(string folder, string file, bool srgb, Dictionary<string, Texture2D> cache, List<UnityEngine.Object> owned, Func<string, Texture2D> resolveTexture)
