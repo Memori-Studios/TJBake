@@ -40,6 +40,8 @@ CBUFFER_START(UnityPerMaterial)
     float4 _UnitOutline;
     // 0..1, per instance: how strongly a foil unit's rainbow sheen shows. 0 draws none.
     float _UnitFoil;
+    // Bit flags, per instance: the host's outline states this instance is in. 0 draws it in no OutlineDepth pass.
+    float _UnitOutlineLayers;
 CBUFFER_END
 
 TEXTURE2D(_BloodMask);
@@ -56,6 +58,8 @@ float4 _UnitRimShape;
 float _UnitBodyFloor;
 // 1 casts no shadow, for a host that draws its own blob under each unit.
 float _UnitShadowOff;
+// Global, set by the host before each OutlineDepth draw: the one state bit that draw collects.
+float _UnitOutlineDrawLayer;
 
 #ifdef UNITY_DOTS_INSTANCING_ENABLED
     UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
@@ -66,6 +70,7 @@ float _UnitShadowOff;
         UNITY_DOTS_INSTANCED_PROP(float4, _UnitTint)
         UNITY_DOTS_INSTANCED_PROP(float4, _UnitOutline)
         UNITY_DOTS_INSTANCED_PROP(float, _UnitFoil)
+        UNITY_DOTS_INSTANCED_PROP(float, _UnitOutlineLayers)
     UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
     #define TJBAKE_CUR   UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _GpuAnimCur)
     #define TJBAKE_PREV  UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _GpuAnimPrev)
@@ -74,6 +79,7 @@ float _UnitShadowOff;
     #define TJBAKE_TINT  UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _UnitTint)
     #define TJBAKE_OUTLINE UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _UnitOutline)
     #define TJBAKE_FOIL  UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _UnitFoil)
+    #define TJBAKE_OUTLINE_LAYERS UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _UnitOutlineLayers)
 #else
     #define TJBAKE_CUR   _GpuAnimCur
     #define TJBAKE_PREV  _GpuAnimPrev
@@ -82,6 +88,7 @@ float _UnitShadowOff;
     #define TJBAKE_TINT  _UnitTint
     #define TJBAKE_OUTLINE _UnitOutline
     #define TJBAKE_FOIL  _UnitFoil
+    #define TJBAKE_OUTLINE_LAYERS _UnitOutlineLayers
 #endif
 
 // URP 17.6's forward pass asks without an argument; 17.3's passed _Surface, so both read the material's surface type.

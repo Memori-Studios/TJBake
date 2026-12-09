@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `TJBake/Unit` has an `OutlineDepth` pass (LightMode `TJBakeOutlineDepth`) for a host's screen-space outline
+  (Tabletop Tavern BUG-881). `_UnitOutlineLayers` (per instance) holds the outline states an instance is in as bit
+  flags; the host sets the global `_UnitOutlineDrawLayer` to one bit before each draw, and only instances with that bit
+  write depth. A host that filtered by rendering layer moved every mesh to a new chunk on each hover; this is a
+  per-instance value instead. The default 0 is in no state, and other passes ignore it.
+
 - anim.bin version 2: each half of a bone's rows is stored down the frames as the difference from the frame before, low
   bytes then high bytes. `AnimBin.Read` gives back the same bytes from version 1 or 2 (checked on all 65 Goblin Hunt
   figures), and Steam's download of the animation drops about a third (Goblin Hunt: 64 to 42 MB). `FallsMark` gains
