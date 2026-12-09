@@ -57,6 +57,7 @@ Shader "TJBake/Unit"
         [HideInInspector] _UnitTint("Tint and its strength", Vector) = (0, 0, 0, 0)
         [HideInInspector] _UnitOutline("Outline colour and width", Vector) = (0, 0, 0, 0)
         [HideInInspector] _UnitFoil("Foil sheen", Float) = 0
+        [HideInInspector] _UnitOutlineLayers("Outline states", Float) = 0
         // The stencil bit (4 or 8) a material whose Outline pass is on marks with its body and its outline steers round. 0
         // marks nothing and draws no outline. Two bits let a host keep a crowd's outlines from cutting a lone unit's.
         [HideInInspector] _UnitSilhouette("Silhouette stencil bit", Float) = 0
@@ -387,6 +388,65 @@ Shader "TJBake/Unit"
             Varyings TJBakeDepthVertex(TJBakeAttributes v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
+                Attributes a = (Attributes)0;
+                a.position = v.positionOS;
+                a.texcoord = v.texcoord;
+                UNITY_TRANSFER_INSTANCE_ID(v, a);
+                float3 p = a.position.xyz, n = v.normalOS, t = float3(1, 0, 0);
+                TJBakeSkin(v.boneIndices, v.boneWeights, p, n, t);
+                a.position.xyz = p;
+                return DepthOnlyVertex(a);
+            }
+            ENDHLSL
+        }
+
+        // Depth of the instances in one outline state, for a host's screen-space outline. The host sets
+        // _UnitOutlineDrawLayer to one state's bit before each draw, so a state change is a per-instance value, never a
+        // new render filter. An instance without that bit is collapsed before skinning and costs only the vertex call.
+        Pass
+        {
+            Name "OutlineDepth"
+            Tags { "LightMode" = "TJBakeOutlineDepth" }
+
+            ZWrite On
+            ColorMask R
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex TJBakeOutlineDepthVertex
+            #pragma fragment DepthOnlyFragment
+            #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
+
+            #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            #include "TJBakeInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "TJBakeSkinning.hlsl"
+
+            struct TJBakeAttributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 texcoord : TEXCOORD0;
+                float4 boneIndices : TEXCOORD3;
+                float4 boneWeights : TEXCOORD4;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings TJBakeOutlineDepthVertex(TJBakeAttributes v)
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_BRANCH
+                if (((uint)TJBAKE_OUTLINE_LAYERS & (uint)_UnitOutlineDrawLayer) == 0u)
+                {
+                    // Every vertex at one point outside the view: the triangles have no area and nothing is drawn.
+                    Varyings none = (Varyings)0;
+                    none.positionCS = float4(2.0, 2.0, 2.0, 1.0);
+                    return none;
+                }
                 Attributes a = (Attributes)0;
                 a.position = v.positionOS;
                 a.texcoord = v.texcoord;
