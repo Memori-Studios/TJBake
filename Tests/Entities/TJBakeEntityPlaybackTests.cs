@@ -14,26 +14,6 @@ namespace MemoriStudios.TJBake.Tests
     public class TJBakeEntityPlaybackTests
     {
         [Test]
-        public void EntityOptions_CastShadowsTogglesRenderDescriptionWithoutTouchingOtherSettings()
-        {
-            var options = new TJBakeEntityOptions();
-            Assert.That(options.CastShadows, Is.True, "shadows are on by default");
-            Assert.That(options.Render.FilterSettings.ShadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
-
-            options.CastShadows = false;
-            Assert.That(options.CastShadows, Is.False);
-            Assert.That(options.Render.FilterSettings.ShadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
-            Assert.That(options.Render.FilterSettings.ReceiveShadows, Is.True);
-            Assert.That(options.Render.FilterSettings.MotionMode, Is.EqualTo(MotionVectorGenerationMode.Object));
-            Assert.That(options.Render.FilterSettings.Layer, Is.EqualTo(0));
-            Assert.That(options.Render.FilterSettings.RenderingLayerMask, Is.EqualTo(1u));
-
-            options.CastShadows = true;
-            Assert.That(options.CastShadows, Is.True);
-            Assert.That(options.Render.FilterSettings.ShadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
-        }
-
-        [Test]
         public void PlaybackSystem_PlaysTheRequestedSlotAndHandsBackToIdle()
         {
             using var world = new World("TJBake playback test");

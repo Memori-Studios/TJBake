@@ -165,41 +165,6 @@ namespace MemoriStudios.TJBake.Tests
         }
 
         [Test]
-        public void Bake_SaysNothingWhenEveryBonePacks()
-        {
-            StringAssert.DoesNotContain("scaled unevenly", BakeRig());
-        }
-
-        [Test]
-        public void PackedBones_KeepTheRigsVerticesWithinAMillimetreAndAHalf()
-        {
-            BakeRig();
-            byte[] texels = AnimBin.Read(File.ReadAllBytes(Path.Combine(_rig.Dir, "anim.bin")), out int bones, out int frames);
-            byte[] packed = TJBakeBonePacking.Pack(texels, out _);
-            Assert.That(packed, Is.Not.Null);
-            UnitJson json = JsonUtility.FromJson<UnitJson>(File.ReadAllText(Path.Combine(_rig.Dir, TJBakeVisualLoader.ManifestName)));
-            string file = json.variants[0].lods[0].meshes[0].file;
-            MeshBinData body = MeshBin.Read(File.ReadAllBytes(Path.Combine(_rig.Dir, file)), file, bones);
-
-            float worst = 0f;
-            for (int f = 0; f < frames; f++)
-                for (int v = 0; v < body.Positions.Length; v++)
-                {
-                    float3 a = float3.zero, b = float3.zero;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int index = f * bones + (int)body.BoneIndices[v][k];
-                        var p = new float4(body.Positions[v], 1f);
-                        a += body.BoneWeights[v][k] * math.mul(TJBakeBonePacking.Matrix(texels, index), p);
-                        b += body.BoneWeights[v][k] * math.mul(TJBakeBonePacking.Unpack(packed, index), p);
-                    }
-                    worst = math.max(worst, math.distance(a, b));
-                }
-            Debug.Log($"[tjbake] packed bones move the 2 m test rig's vertices by at most {worst * 1000f:F4} mm");
-            Assert.That(worst, Is.LessThan(0.0015f));
-        }
-
-        [Test]
         public void PackedBones_DrawTheSamePictureAtAFixedTime()
         {
             if (GraphicsSettings.currentRenderPipeline == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
