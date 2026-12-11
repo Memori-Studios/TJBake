@@ -165,7 +165,8 @@ namespace MemoriStudios.TJBake
             if (total > MaxFolderBytes) throw new GpuAnimFormatException($"folder is {total / (1024 * 1024)} MB, the limit is {MaxFolderBytes / (1024 * 1024)} MB");
         }
 
-        private static byte[] ReadFile(string folder, string file, long limit)
+        /// <summary>A visual file's bytes, unwrapped if it is packed. Throws when it is missing or past <paramref name="limit"/>.</summary>
+        public static byte[] ReadFile(string folder, string file, long limit)
         {
             string path = Path.Combine(folder, file);
             var info = new FileInfo(path);

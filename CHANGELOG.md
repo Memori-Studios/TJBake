@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `TJBakeVisualLoader.ReadFile` is public, so a host that reads a visual file itself (Goblin Hunt's figure head
+  heights) gets the same size checks and reads a packed file too (Goblin Hunt GH-1151).
+
 - `TJBake/Unit` has an `OutlineDepth` pass (LightMode `TJBakeOutlineDepth`) for a host's screen-space outline
   (Tabletop Tavern BUG-881). `_UnitOutlineLayers` (per instance) holds the outline states an instance is in as bit
   flags; the host sets the global `_UnitOutlineDrawLayer` to one bit before each draw, and only instances with that bit
