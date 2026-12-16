@@ -91,6 +91,7 @@ Shader "TJBake/Unit"
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma shader_feature_local_fragment _ _ALPHAPREMULTIPLY_ON _ALPHAMODULATE_ON
             #pragma shader_feature_local_fragment _EMISSION
+            #pragma shader_feature_local_fragment _ _TJBAKE_VANISH
             #pragma shader_feature_local_fragment _SPECULARHIGHLIGHTS_OFF
             #pragma shader_feature_local_fragment _ENVIRONMENTREFLECTIONS_OFF
 
@@ -166,7 +167,8 @@ Shader "TJBake/Unit"
                 return o;
             }
 
-            // URP's LitPassFragment with the blood stain, stone, foil, tint and flash applied after the surface setup. No parallax: the shader has no height map.
+            // URP's LitPassFragment with the vanish's cut first, and the blood stain, stone, foil, tint, flash and vanish edge
+            // applied after the surface setup. No parallax: the shader has no height map.
             void TJBakeForwardFragment(TJBakeVaryings input, out half4 outColor : SV_Target0
             #ifdef _WRITE_RENDERING_LAYERS
                 , out uint outRenderingLayers : SV_Target1
@@ -176,6 +178,7 @@ Shader "TJBake/Unit"
                 UNITY_SETUP_INSTANCE_ID(input.lit);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input.lit);
 
+                half vanishEdge = TJBakeVanish(input.bindPosOS);
                 SurfaceData surfaceData;
                 InitializeStandardLitSurfaceData(input.lit.uv, surfaceData);
                 TJBakeApplyBlood(input.bindPosOS, input.bindNormalOS, surfaceData);
@@ -193,6 +196,7 @@ Shader "TJBake/Unit"
                 TJBakeApplyFoil(inputData.positionWS, inputData.normalWS, inputData.viewDirectionWS, surfaceData);
                 TJBakeApplyTint(surfaceData);
                 TJBakeApplyFlash(surfaceData);
+                TJBakeApplyVanishEdge(vanishEdge, surfaceData);
 
             #if defined(_DBUFFER)
                 ApplyDecalToSurfaceData(input.lit.positionCS, surfaceData, inputData);
@@ -266,8 +270,9 @@ Shader "TJBake/Unit"
                 float4 outline = TJBAKE_OUTLINE;
                 o.color = outline.rgb;
                 o.fogFactor = 0;
+                // A vanishing body (a negative tint strength) drops its outline, which would hold its shape round the holes.
                 UNITY_BRANCH
-                if (outline.w <= 0.0)
+                if (outline.w <= 0.0 || TJBAKE_TINT.a < 0.0)
                 {
                     // Every vertex at one point outside the view: the triangles have no area and nothing is drawn.
                     o.positionCS = float4(2.0, 2.0, 2.0, 1.0);
@@ -305,10 +310,11 @@ Shader "TJBake/Unit"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex TJBakeShadowVertex
-            #pragma fragment ShadowPassFragment
+            #pragma fragment TJBakeShadowFragment
             #pragma shader_feature_local_vertex _TJBAKE_PACKED_BONES
 
             #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma shader_feature_local _ _TJBAKE_VANISH
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
@@ -327,27 +333,49 @@ Shader "TJBake/Unit"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
-            Varyings TJBakeShadowVertex(TJBakeAttributes v)
+            // URP's Varyings, plus the bind-pose position where the shadow vanishes with its body.
+            struct TJBakeShadowVaryings
+            {
+                Varyings shadow;
+            #if defined(_TJBAKE_VANISH)
+                float3 bindPosOS : TEXCOORD7;
+            #endif
+            };
+
+            TJBakeShadowVaryings TJBakeShadowVertex(TJBakeAttributes v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
+                TJBakeShadowVaryings o = (TJBakeShadowVaryings)0;
                 UNITY_BRANCH
                 if (_UnitShadowOff > 0.5)
                 {
                     // Every vertex at one point outside the view: no shadow, and no skinning paid for it.
-                    Varyings none = (Varyings)0;
-                    none.positionCS = float4(2.0, 2.0, 2.0, 1.0);
-                    return none;
+                    o.shadow.positionCS = float4(2.0, 2.0, 2.0, 1.0);
+                    return o;
                 }
                 Attributes a = (Attributes)0;
                 a.positionOS = v.positionOS;
                 a.normalOS = v.normalOS;
                 a.texcoord = v.texcoord;
                 UNITY_TRANSFER_INSTANCE_ID(v, a);
+            #if defined(_TJBAKE_VANISH)
+                o.bindPosOS = v.positionOS.xyz;
+            #endif
                 float3 p = a.positionOS.xyz, n = a.normalOS, t = float3(1, 0, 0);
                 TJBakeSkin(v.boneIndices, v.boneWeights, p, n, t);
                 a.positionOS.xyz = p;
                 a.normalOS = n;
-                return ShadowPassVertex(a);
+                o.shadow = ShadowPassVertex(a);
+                return o;
+            }
+
+            half4 TJBakeShadowFragment(TJBakeShadowVaryings input) : SV_TARGET
+            {
+            #if defined(_TJBAKE_VANISH)
+                UNITY_SETUP_INSTANCE_ID(input.shadow);
+                TJBakeVanish(input.bindPosOS);
+            #endif
+                return ShadowPassFragment(input.shadow);
             }
             ENDHLSL
         }

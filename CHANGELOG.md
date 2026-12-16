@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `TJBake/Unit` can dissolve a unit (Goblin Hunt GH-1349). On a material with the `_TJBAKE_VANISH` keyword, a negative
+  `_UnitTint` strength (-1 to 0) cuts the body and its shadow away by bind-pose noise, edged in the tint's colour, and
+  drops its outline. Only such a material clips, so other units keep their early depth test. Keyword materials for
+  the opaque base look, with and without packed bones, sit in `Resources/TJBakeShaderVariants`, so players keep the
+  variant.
+
 - `TJBakeVisualLoader.ReadFile` is public, so a host that reads a visual file itself (Goblin Hunt's figure head
   heights) gets the same size checks and reads a packed file too (Goblin Hunt GH-1151).
 

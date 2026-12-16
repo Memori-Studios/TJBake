@@ -34,6 +34,7 @@ CBUFFER_START(UnityPerMaterial)
     // 0..1, per instance: how far toward flat white a struck unit is drawn.
     float _UnitFlash;
     // (r, g, b, strength 0..1), per instance, linear: the colour a unit is cast toward. Strength 0 leaves it as it is.
+    // Strength -1..0 on a material with _TJBAKE_VANISH dissolves it instead, edged in the colour (TJBakeVanish).
     float4 _UnitTint;
     // (r, g, b, width), per instance, linear: the outline's colour, and its width in thousandths of the distance from
     // the camera. Width 0 draws no outline. Width below 0 marks a still body, a corpse: no outline, rim or floor.
@@ -201,7 +202,73 @@ void TJBakeApplyFoil(float3 positionWS, half3 normalWS, half3 viewDirectionWS, i
     }
 }
 
-// Casts this instance toward its tint colour by the tint's strength. Only the albedo changes, so light and shade stay.
+// Cells of the vanish's noise per bind-pose metre, and the share of its range a kept pixel's edge colour fades over.
+static const float VanishCellsPerMetre = 7.0;
+static const half VanishEdge = 0.12h;
+
+// A hash of a lattice point, 0 to 1.
+float TJBakeHash(float3 p)
+{
+    p = frac(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return frac((p.x + p.y) * p.z);
+}
+
+// Two octaves of value noise, 0 to 1, in bind-pose space, so the holes sit still on the body in every pose.
+float TJBakeVanishNoise(float3 bindPosOS)
+{
+    float total = 0.0;
+    float weight = 0.65;
+    float3 p = bindPosOS * VanishCellsPerMetre;
+    [unroll] for (int octave = 0; octave < 2; octave++)
+    {
+        float3 i = floor(p);
+        float3 f = frac(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float x00 = lerp(TJBakeHash(i), TJBakeHash(i + float3(1, 0, 0)), f.x);
+        float x10 = lerp(TJBakeHash(i + float3(0, 1, 0)), TJBakeHash(i + float3(1, 1, 0)), f.x);
+        float x01 = lerp(TJBakeHash(i + float3(0, 0, 1)), TJBakeHash(i + float3(1, 0, 1)), f.x);
+        float x11 = lerp(TJBakeHash(i + float3(0, 1, 1)), TJBakeHash(i + float3(1, 1, 1)), f.x);
+        total += lerp(lerp(x00, x10, f.y), lerp(x01, x11, f.y), f.z) * weight;
+        weight = 0.35;
+        p *= 2.7;
+    }
+    return total;
+}
+
+// Dissolves this instance by its vanish amount, which a negative tint strength carries (-1 is all gone): the parts its noise
+// puts lowest go first. Returns how near the cut a kept pixel is, 0 to 1, for TJBakeApplyVanishEdge. Only a material with
+// _TJBAKE_VANISH can clip, so every other figure keeps its early depth test.
+half TJBakeVanish(float3 bindPosOS)
+{
+#if defined(_TJBAKE_VANISH)
+    half amount = saturate(-(half)TJBAKE_TINT.a);
+    UNITY_BRANCH
+    if (amount > 0.0h)
+    {
+        // Stretched past 1 so the last pixel is gone at full, and below 0 so the first goes at once.
+        half cut = amount * (1.0h + VanishEdge) - VanishEdge * 0.5h;
+        half n = (half)TJBakeVanishNoise(bindPosOS);
+        clip(n - cut);
+        return 1.0h - saturate((n - cut) / VanishEdge);
+    }
+#endif
+    return 0.0h;
+}
+
+// Darkens a vanishing pixel toward the tint's colour by how near the cut it is, so the holes read as burnt edges.
+void TJBakeApplyVanishEdge(half edge, inout SurfaceData surfaceData)
+{
+    UNITY_BRANCH
+    if (edge > 0.0h)
+    {
+        surfaceData.albedo = lerp(surfaceData.albedo, (half3)TJBAKE_TINT.rgb, edge);
+        surfaceData.emission *= 1.0h - edge;
+    }
+}
+
+// Casts this instance toward its tint colour by the tint's strength. Only the albedo changes, so light and shade stay. A
+// negative strength casts nothing: it is a vanish (TJBakeVanish).
 void TJBakeApplyTint(inout SurfaceData surfaceData)
 {
     half4 tint = TJBAKE_TINT;
