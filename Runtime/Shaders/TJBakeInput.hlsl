@@ -64,6 +64,7 @@ float _UnitOutlineDrawLayer;
 
 #ifdef UNITY_DOTS_INSTANCING_ENABLED
     UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
+        UNITY_DOTS_INSTANCED_PROP(uint, _UnitMotionId)
         UNITY_DOTS_INSTANCED_PROP(float4, _GpuAnimCur)
         UNITY_DOTS_INSTANCED_PROP(float4, _GpuAnimPrev)
         UNITY_DOTS_INSTANCED_PROP(float4, _UnitBlood)

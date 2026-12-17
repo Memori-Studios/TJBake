@@ -60,12 +60,10 @@ float3x4 TJBakeSkinMatrix(float4 boneIndices, float4 boneWeights, float4 state)
 }
 
 // Moves a bind-pose vertex into the pose of this frame. A disabled state leaves the bind pose untouched.
-void TJBakeSkin(float4 boneIndices, float4 boneWeights, inout float3 positionOS, inout float3 normalOS, inout float3 tangentOS)
+void TJBakePose(float4 boneIndices, float4 boneWeights, float4 cur, float4 prev, inout float3 positionOS, inout float3 normalOS, inout float3 tangentOS)
 {
-    float4 cur = TJBAKE_CUR;
     if (cur.w <= 0.0) return;
     float3x4 m = TJBakeSkinMatrix(boneIndices, boneWeights, cur);
-    float4 prev = TJBAKE_PREV;
     if (prev.w > 0.001)
     {
         float3x4 p = TJBakeSkinMatrix(boneIndices, boneWeights, prev);
@@ -75,6 +73,11 @@ void TJBakeSkin(float4 boneIndices, float4 boneWeights, inout float3 positionOS,
     float3x3 rot = (float3x3)m;
     normalOS = normalize(mul(rot, normalOS));
     tangentOS = normalize(mul(rot, tangentOS));
+}
+
+void TJBakeSkin(float4 boneIndices, float4 boneWeights, inout float3 positionOS, inout float3 normalOS, inout float3 tangentOS)
+{
+    TJBakePose(boneIndices, boneWeights, TJBAKE_CUR, TJBAKE_PREV, positionOS, normalOS, tangentOS);
 }
 
 #endif
