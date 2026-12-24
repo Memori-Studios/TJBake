@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `TJBake/Unit` can draw a hit flash as a lift instead of a wash to white (Goblin Hunt GH-1617). A host that sets the
+  global `_UnitHitLift` (lift, edge, still-body edge, luminance ceiling) gets the struck unit brightened in its own
+  colours from the viewer with a white edge, stronger on a still body (a kill), and only the added light stops at the
+  ceiling. Unset, it reads 0 and the flash washes to white as before.
+
 - `TJBake/Unit` can dissolve a unit (Goblin Hunt GH-1349). On a material with the `_TJBAKE_VANISH` keyword, a negative
   `_UnitTint` strength (-1 to 0) cuts the body and its shadow away by bind-pose noise, edged in the tint's colour, and
   drops its outline. Only such a material clips, so other units keep their early depth test. Keyword materials for

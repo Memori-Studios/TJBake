@@ -301,14 +301,16 @@ void TJBakeApplyFlash(inout SurfaceData surfaceData)
     }
 }
 
+// Rec. 709 luminance weights, as Core RP's Luminance, which not every pass includes.
+static const half3 TJBakeLuminanceWeights = half3(0.2126729h, 0.7151522h, 0.0721750h);
+
 // Lifts a dark body toward the look's floor in its own hue, then adds a rim that grows with distance. The rim takes the unit's
 // tint as the tint takes the body, and fades as the hit flash rises, so a wind-up, a status and a hit still read first.
 void TJBakeApplyReadability(float3 positionWS, half3 normalWS, half3 viewDirectionWS, half3 albedo, inout half3 color)
 {
     UNITY_BRANCH
     if (TJBAKE_OUTLINE.w < 0.0) return;
-    // Rec. 709 luminance weights, as Core RP's Luminance, which not every pass includes.
-    const half3 weights = half3(0.2126729h, 0.7151522h, 0.0721750h);
+    const half3 weights = TJBakeLuminanceWeights;
     half3 hue = albedo / max(dot(albedo, weights), 0.01h);
     // A soft floor: far above it nothing changes, at black it gives the floor, and shading between keeps its steps.
     half luminance = max(dot(color, weights), 0.0h);
@@ -335,8 +337,7 @@ void TJBakeApplyHitLift(half3 normalWS, half3 viewDirectionWS, half3 albedo, ino
     UNITY_BRANCH
     if (flash <= 0.0 || !TJBakeHitLiftOn()) return;
     float4 lift = _UnitHitLift;
-    // Rec. 709 luminance weights, as in TJBakeApplyReadability.
-    const float3 weights = float3(0.2126729, 0.7151522, 0.0721750);
+    const float3 weights = TJBakeLuminanceWeights;
     float facing = saturate(dot(normalWS, viewDirectionWS));
     float rim = (1.0 - facing) * (1.0 - facing) * (1.0 - facing);
     float edge = TJBAKE_OUTLINE.w < 0.0 ? lift.z : lift.y;
