@@ -61,10 +61,8 @@ float _UnitBodyFloor;
 float _UnitShadowOff;
 // Global, set by the host before each OutlineDepth draw: the one state bit that draw collects.
 float _UnitOutlineDrawLayer;
-// Global, set by the host to draw a hit flash as a lift instead of a wash to white: (lift, edge, finishing edge, ceiling).
-// Lift is the luminance a struck unit adds in its own hue, lit from the viewer; edge and finishing edge are the white
-// rim's strength on a living unit and on a still body (a kill); ceiling is the luminance, linear, the lift stops at
-// (0: none). All zero keeps the wash.
+// Global, set by the host to draw a hit flash as a lift instead of a wash to white. Unset reads 0 and keeps the wash.
+// (lift luminance, white edge, white edge on a still body, luminance ceiling or 0 for none), linear.
 float4 _UnitHitLift;
 
 #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -331,9 +329,8 @@ void TJBakeApplyReadability(float3 positionWS, half3 normalWS, half3 viewDirecti
     }
 }
 
-// Lifts a struck unit by its flash amount in its own colours, lit from the viewer so its shading, tint and marks stay, and
-// edges it in white, more strongly on a still body (a kill). Only the added light stops at the ceiling, so a unit already
-// brighter keeps its colour and repeated hits never hold a crowd at flat white. Does nothing while _UnitHitLift is unset.
+// Lifts a struck unit in its own colours, lit from the viewer, with a white edge stronger on a still body. The added light
+// stops at the ceiling, so repeated hits never hold a crowd at flat white. Does nothing while _UnitHitLift is unset.
 void TJBakeApplyHitLift(half3 normalWS, half3 viewDirectionWS, half3 albedo, inout half3 color)
 {
     float flash = saturate(TJBAKE_FLASH);
