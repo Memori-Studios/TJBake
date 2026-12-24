@@ -31,7 +31,7 @@ CBUFFER_START(UnityPerMaterial)
     half _BloodGloss;
     // (blood 0..1, seed u, seed v, stone 0..1), per instance.
     float4 _UnitBlood;
-    // 0..1, per instance: how far toward flat white a struck unit is drawn.
+    // 0..1, per instance: how far toward flat white a struck unit is drawn, or how far it is lifted (_UnitHitLift).
     float _UnitFlash;
     // (r, g, b, strength 0..1), per instance, linear: the colour a unit is cast toward. Strength 0 leaves it as it is.
     // Strength -1..0 on a material with _TJBAKE_VANISH dissolves it instead, edged in the colour (TJBakeVanish).
@@ -61,6 +61,11 @@ float _UnitBodyFloor;
 float _UnitShadowOff;
 // Global, set by the host before each OutlineDepth draw: the one state bit that draw collects.
 float _UnitOutlineDrawLayer;
+// Global, set by the host to draw a hit flash as a lift instead of a wash to white: (lift, edge, finishing edge, ceiling).
+// Lift is the luminance a struck unit adds in its own hue, lit from the viewer; edge and finishing edge are the white
+// rim's strength on a living unit and on a still body (a kill); ceiling is the luminance, linear, the lift stops at
+// (0: none). All zero keeps the wash.
+float4 _UnitHitLift;
 
 #ifdef UNITY_DOTS_INSTANCING_ENABLED
     UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
@@ -280,12 +285,19 @@ void TJBakeApplyTint(inout SurfaceData surfaceData)
     }
 }
 
+// Whether the host draws a hit flash as a lift (TJBakeApplyHitLift) instead of a wash to white.
+bool TJBakeHitLiftOn()
+{
+    return any(_UnitHitLift != 0.0);
+}
+
 // Washes this instance toward white by its flash amount. The white is emitted, so it reads in shade and at night too.
+// A host that sets _UnitHitLift gets the lift instead.
 void TJBakeApplyFlash(inout SurfaceData surfaceData)
 {
     half flash = TJBAKE_FLASH;
     UNITY_BRANCH
-    if (flash > 0.0)
+    if (flash > 0.0 && !TJBakeHitLiftOn())
     {
         surfaceData.albedo = lerp(surfaceData.albedo, half3(1.0, 1.0, 1.0), flash);
         surfaceData.emission = lerp(surfaceData.emission, half3(1.0, 1.0, 1.0), flash);
@@ -317,6 +329,29 @@ void TJBakeApplyReadability(float3 positionWS, half3 normalWS, half3 viewDirecti
         half3 rim = lerp((half3)_UnitRimColor.rgb, (half3)tint.rgb, saturate((half)tint.a));
         color += rim * (fresnel * strength * (1.0h - saturate((half)TJBAKE_FLASH)));
     }
+}
+
+// Lifts a struck unit by its flash amount in its own colours, lit from the viewer so its shading, tint and marks stay, and
+// edges it in white, more strongly on a still body (a kill). Only the added light stops at the ceiling, so a unit already
+// brighter keeps its colour and repeated hits never hold a crowd at flat white. Does nothing while _UnitHitLift is unset.
+void TJBakeApplyHitLift(half3 normalWS, half3 viewDirectionWS, half3 albedo, inout half3 color)
+{
+    float flash = saturate(TJBAKE_FLASH);
+    UNITY_BRANCH
+    if (flash <= 0.0 || !TJBakeHitLiftOn()) return;
+    float4 lift = _UnitHitLift;
+    // Rec. 709 luminance weights, as in TJBakeApplyReadability.
+    const float3 weights = float3(0.2126729, 0.7151522, 0.0721750);
+    float facing = saturate(dot(normalWS, viewDirectionWS));
+    float rim = (1.0 - facing) * (1.0 - facing) * (1.0 - facing);
+    float edge = TJBAKE_OUTLINE.w < 0.0 ? lift.z : lift.y;
+    // Its own colour brought up toward full luminance, so a dark body lifts in its hue; darker detail keeps its steps.
+    float3 hue = albedo / max(dot(albedo, weights), 0.1);
+    float3 added = hue * (lift.x * flash * (0.35 + 0.65 * facing)) + rim * edge * flash;
+    float before = dot(color, weights);
+    float gain = dot(added, weights);
+    float room = lift.w > 0.0 ? max(lift.w - before, 0.0) : gain;
+    color += (half3)(added * (gain > room ? room / max(gain, 1e-4) : 1.0));
 }
 
 #endif

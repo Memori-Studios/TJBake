@@ -168,7 +168,8 @@ Shader "TJBake/Unit"
             }
 
             // URP's LitPassFragment with the vanish's cut first, and the blood stain, stone, foil, tint, flash and vanish edge
-            // applied after the surface setup. No parallax: the shader has no height map.
+            // applied after the surface setup, and the readability lift and hit lift after the lighting. No parallax: the shader
+            // has no height map.
             void TJBakeForwardFragment(TJBakeVaryings input, out half4 outColor : SV_Target0
             #ifdef _WRITE_RENDERING_LAYERS
                 , out uint outRenderingLayers : SV_Target1
@@ -206,6 +207,7 @@ Shader "TJBake/Unit"
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
                 TJBakeApplyReadability(inputData.positionWS, inputData.normalWS, inputData.viewDirectionWS, surfaceData.albedo, color.rgb);
+                TJBakeApplyHitLift(inputData.normalWS, inputData.viewDirectionWS, surfaceData.albedo, color.rgb);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));
                 outColor = color;
