@@ -16,6 +16,8 @@ on ordinary MeshRenderers or on an Entities Graphics batch.
   owns. Every count and offset is bounds-checked, and a damaged or hostile file is refused with one clear message.
   `ReadManifest(folder, out error)` checks the manifest alone. `packBones: true` packs each bone into 2 texels
   instead of 3 for fewer texel loads a vertex. See Packed bones.
+- `TJBakeVisualLoader.Read(folder)` then `Create(files, owned)`: the same load in two steps. `Read` makes no engine
+  object, so it can run on a worker thread; `Create` runs on the main thread.
 - `TJBakePreviewPlayer`: plays a baked folder on MeshRenderers in edit mode or play mode. Call `LoadFolder(path)` and
   `Play(slot)`; it ticks itself.
 - `TJBakeEntityBuilder` (with Entities): turns a loaded folder into a prefab entity that animates on Entities
