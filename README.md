@@ -17,7 +17,8 @@ on ordinary MeshRenderers or on an Entities Graphics batch.
   `ReadManifest(folder, out error)` checks the manifest alone. `packBones: true` packs each bone into 2 texels
   instead of 3 for fewer texel loads a vertex. See Packed bones.
 - `TJBakeVisualLoader.Read(folder)` then `Create(files, owned)`: the same load in two steps. `Read` makes no engine
-  object, so it can run on a worker thread; `Create` runs on the main thread.
+  object, so it can run on a worker thread; `Create` runs on the main thread. `DestroyNow(object)` frees one owned object the
+  right way for edit mode or Play.
 - `TJBakePreviewPlayer`: plays a baked folder on MeshRenderers in edit mode or play mode. Call `LoadFolder(path)` and
   `Play(slot)`; it ticks itself.
 - `TJBakeEntityBuilder` (with Entities): turns a loaded folder into a prefab entity that animates on Entities

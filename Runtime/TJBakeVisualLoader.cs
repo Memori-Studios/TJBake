@@ -84,8 +84,7 @@ namespace MemoriStudios.TJBake
             Create(Read(folder, isRider, resolveTexture != null, packBones), owned, resolveTexture);
 
         #region Files
-        /// <summary>Reads, checks and packs the whole folder without making an engine object, so it may run on a worker thread. <see cref="Create"/> finishes it on the main thread.</summary>
-        /// <param name="hostTextures">True when <see cref="Create"/> will be given a resolver for names with <see cref="TJBakeValidation.HostTexturePrefix"/>.</param>
+        /// <summary>Reads, checks and packs the whole folder without making an engine object, so it may run on a worker thread; hostTextures says <see cref="Create"/> will get a resolver for names with <see cref="TJBakeValidation.HostTexturePrefix"/>.</summary>
         public static TJBakeVisualFiles Read(string folder, bool isRider = false, bool hostTextures = false, bool packBones = false)
         {
             string manifestPath = Path.Combine(folder, ManifestName);
@@ -139,8 +138,7 @@ namespace MemoriStudios.TJBake
             return files;
         }
 
-        /// <summary>Makes the engine objects for files <see cref="Read"/> returned, once, on the main thread. The caller owns every object it adds to <paramref name="owned"/> and destroys them together.</summary>
-        /// <param name="resolveTexture">Loads a texture the manifest names with <see cref="TJBakeValidation.HostTexturePrefix"/>; the host keeps ownership. Null refuses such names.</param>
+        /// <summary>Makes the engine objects for files <see cref="Read"/> returned, once, on the main thread; the caller owns what it adds to owned, and resolveTexture loads the names with <see cref="TJBakeValidation.HostTexturePrefix"/> (null refuses them).</summary>
         public static TJBakeVisual Create(TJBakeVisualFiles files, List<UnityEngine.Object> owned, Func<string, Texture2D> resolveTexture = null)
         {
             if (files.Created) throw new InvalidOperationException("these files were already made into a visual");
@@ -305,7 +303,7 @@ namespace MemoriStudios.TJBake
         }
 
         /// <summary>Destroys an owned object now in edit mode, at the frame's end in Play.</summary>
-        internal static void DestroyNow(UnityEngine.Object o)
+        public static void DestroyNow(UnityEngine.Object o)
         {
             if (o == null) return;
             if (Application.isPlaying) UnityEngine.Object.Destroy(o);
@@ -385,8 +383,8 @@ namespace MemoriStudios.TJBake
             return packed;
         }
 
-        // Up to 2 buffers a size class stay for the next unit, about 16 MB at most.
-        private static readonly ArrayPool<byte> s_vertexPool = ArrayPool<byte>.Create(16 * 1024 * 1024, 2);
+        // Up to 2 buffers of each size up to 4 MB stay for the next unit, about 16 MB in all; a larger one is not kept.
+        private static readonly ArrayPool<byte> s_vertexPool = ArrayPool<byte>.Create(4 * 1024 * 1024, 2);
         private static bool s_warnedLayout;
 
         private static Mesh ToMesh(PackedMesh packed, string name)
