@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using MemoriStudios.TJBake.Format;
@@ -8,6 +9,18 @@ using UnityEngine.Rendering;
 
 namespace MemoriStudios.TJBake
 {
+    /// <summary>A visual folder read, checked and packed by <see cref="TJBakeVisualLoader.Read"/>, waiting for <see cref="TJBakeVisualLoader.Create"/> on the main thread.</summary>
+    public sealed class TJBakeVisualFiles
+    {
+        internal TJBakeVisual Visual;
+        internal UnitJson Json;
+        internal byte[] BoneTexels;
+        internal readonly Dictionary<string, byte[]> Textures = new();
+        internal readonly Dictionary<string, TJBakeVisualLoader.PackedMesh> Meshes = new();
+        internal TJBakeVisualFiles Rider;
+        internal bool Created;
+    }
+
     /// <summary>Turns a visual folder into engine objects. Every failure is one exception naming the file and the rule; nothing is half built.</summary>
     public static class TJBakeVisualLoader
     {
@@ -67,20 +80,25 @@ namespace MemoriStudios.TJBake
         /// <summary>Loads the whole folder. The caller owns every object it adds to <paramref name="owned"/> and destroys them together.</summary>
         /// <param name="resolveTexture">Loads a texture the manifest names with <see cref="TJBakeValidation.HostTexturePrefix"/>; the host keeps ownership. Null refuses such names.</param>
         /// <param name="packBones">Packs each bone into 2 texels instead of 3 (<see cref="TJBakeBonePacking"/>), a third fewer texel loads a vertex. A visual with a bone that can't pack keeps its matrices; <see cref="TJBakeVisual.BonesPacked"/> says which it got.</param>
-        public static TJBakeVisual Load(string folder, List<UnityEngine.Object> owned, bool isRider = false, Func<string, Texture2D> resolveTexture = null, bool packBones = false)
+        public static TJBakeVisual Load(string folder, List<UnityEngine.Object> owned, bool isRider = false, Func<string, Texture2D> resolveTexture = null, bool packBones = false) =>
+            Create(Read(folder, isRider, resolveTexture != null, packBones), owned, resolveTexture);
+
+        #region Files
+        /// <summary>Reads, checks and packs the whole folder without making an engine object, so it may run on a worker thread; hostTextures says <see cref="Create"/> will get a resolver for names with <see cref="TJBakeValidation.HostTexturePrefix"/>.</summary>
+        public static TJBakeVisualFiles Read(string folder, bool isRider = false, bool hostTextures = false, bool packBones = false)
         {
             string manifestPath = Path.Combine(folder, ManifestName);
             if (!File.Exists(manifestPath)) throw new GpuAnimFormatException("unit.json is missing");
             UnitJson json = JsonUtility.FromJson<UnitJson>(File.ReadAllText(manifestPath));
             if (json == null) throw new GpuAnimFormatException("unit.json did not parse");
-            TJBakeValidation.ValidateManifest(json, folder, resolveTexture != null);
+            TJBakeValidation.ValidateManifest(json, folder, hostTextures);
             if (isRider != (json.kind == "rider")) throw new GpuAnimFormatException($"unit.json kind is '{json.kind}', expected '{(isRider ? "rider" : "unit")}'");
             CheckFolderSize(folder);
 
             var visual = new TJBakeVisual { Name = string.IsNullOrEmpty(json.unitName) ? Path.GetFileName(folder) : json.unitName, Kind = json.kind, Fps = json.frameRate };
+            var files = new TJBakeVisualFiles { Visual = visual, Json = json };
 
-            byte[] animFile = ReadFile(folder, "anim.bin", MaxAnimBytes);
-            byte[] texels = AnimBin.Read(animFile, out int boneCount, out int frameCount);
+            byte[] texels = AnimBin.Read(ReadFile(folder, "anim.bin", MaxAnimBytes), out int boneCount, out int frameCount);
             if (boneCount != json.skeleton.boneCount) throw new GpuAnimFormatException($"anim.bin has {boneCount} bones, unit.json says {json.skeleton.boneCount}");
             visual.BoneCount = boneCount;
             visual.FrameCount = frameCount;
@@ -91,23 +109,50 @@ namespace MemoriStudios.TJBake
             }
             byte[] packed = packBones ? TJBakeBonePacking.Pack(texels, out _) : null;
             visual.BonesPacked = packed != null;
-            var tex = new Texture2D(boneCount * (visual.BonesPacked ? TJBakeBonePacking.TexelsPerBone : 3), frameCount, TextureFormat.RGBAHalf, false, true)
-            {
-                name = visual.Name + "_bones", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
-            };
-            tex.LoadRawTextureData(packed ?? texels);
-            tex.Apply(false, true);
-            Own(owned, tex);
-            visual.BoneTexture = tex;
+            files.BoneTexels = packed ?? texels;
 
             visual.AnchorNames.AddRange(json.anchors);
             if (json.anchors.Count > 0)
             {
-                byte[] anchorFile = ReadFile(folder, "anchors.bin", MaxAnimBytes);
-                visual.AnchorMatrices = AnchorsBin.Read(anchorFile, out int anchorCount, out int anchorFrames);
+                visual.AnchorMatrices = AnchorsBin.Read(ReadFile(folder, "anchors.bin", MaxAnimBytes), out int anchorCount, out int anchorFrames);
                 if (anchorCount != json.anchors.Count) throw new GpuAnimFormatException($"anchors.bin has {anchorCount} anchors, unit.json lists {json.anchors.Count}");
                 if (anchorFrames != frameCount) throw new GpuAnimFormatException($"anchors.bin has {anchorFrames} frames, anim.bin {frameCount}");
             }
+
+            foreach (MaterialJson m in json.materials)
+                foreach (string file in new[] { m.baseColor, m.normal, m.emission })
+                    if (!string.IsNullOrEmpty(file) && !file.StartsWith(TJBakeValidation.HostTexturePrefix) && !files.Textures.ContainsKey(file))
+                        files.Textures[file] = ReadFile(folder, file, MaxMeshBytes);
+
+            visual.LodSwitch = json.lodSwitch.ToArray();
+            bool tangents = json.materials.Exists(m => !string.IsNullOrEmpty(m.normal));
+            foreach (VariantJson v in json.variants)
+            {
+                foreach (LodJson lod in v.lods)
+                    foreach (MeshRefJson mr in lod.meshes) ReadMesh(folder, mr.file, boneCount, true, tangents, files.Meshes);
+                foreach (AttachmentJson a in v.attachments) ReadMesh(folder, a.file, boneCount, false, tangents, files.Meshes);
+            }
+
+            if (!isRider && !string.IsNullOrEmpty(json.rider))
+                files.Rider = Read(Path.Combine(folder, json.rider.TrimEnd('/', '\\')), true, hostTextures, packBones);
+            return files;
+        }
+
+        /// <summary>Makes the engine objects for files <see cref="Read"/> returned, once, on the main thread; the caller owns what it adds to owned, and resolveTexture loads the names with <see cref="TJBakeValidation.HostTexturePrefix"/> (null refuses them).</summary>
+        public static TJBakeVisual Create(TJBakeVisualFiles files, List<UnityEngine.Object> owned, Func<string, Texture2D> resolveTexture = null)
+        {
+            if (files.Created) throw new InvalidOperationException("these files were already made into a visual");
+            files.Created = true;
+            TJBakeVisual visual = files.Visual;
+            UnitJson json = files.Json;
+            var tex = new Texture2D(visual.BoneCount * (visual.BonesPacked ? TJBakeBonePacking.TexelsPerBone : 3), visual.FrameCount, TextureFormat.RGBAHalf, false, true)
+            {
+                name = visual.Name + "_bones", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+            };
+            tex.LoadRawTextureData(files.BoneTexels);
+            tex.Apply(false, true);
+            Own(owned, tex);
+            visual.BoneTexture = tex;
 
             visual.SkinnedMaterials = new Material[json.materials.Count];
             visual.RigidMaterials = new Material[json.materials.Count];
@@ -115,15 +160,13 @@ namespace MemoriStudios.TJBake
             for (int i = 0; i < json.materials.Count; i++)
             {
                 MaterialJson m = json.materials[i];
-                Texture2D baseMap = LoadTexture(folder, m.baseColor, true, textures, owned, resolveTexture);
-                Texture2D normalMap = LoadTexture(folder, m.normal, false, textures, owned, resolveTexture);
-                Texture2D emissionMap = LoadTexture(folder, m.emission, true, textures, owned, resolveTexture);
+                Texture2D baseMap = LoadTexture(files, m.baseColor, true, textures, owned, resolveTexture);
+                Texture2D normalMap = LoadTexture(files, m.normal, false, textures, owned, resolveTexture);
+                Texture2D emissionMap = LoadTexture(files, m.emission, true, textures, owned, resolveTexture);
                 visual.SkinnedMaterials[i] = MakeMaterial(SkinnedShaderName, m, baseMap, normalMap, emissionMap, tex, visual.BonesPacked, owned);
                 visual.RigidMaterials[i] = MakeMaterial(RigidShaderName, m, baseMap, normalMap, emissionMap, null, false, owned);
             }
 
-            visual.LodSwitch = json.lodSwitch.ToArray();
-            bool tangents = json.materials.Exists(m => !string.IsNullOrEmpty(m.normal));
             var meshes = new Dictionary<string, Mesh>();
             foreach (VariantJson v in json.variants)
             {
@@ -133,14 +176,14 @@ namespace MemoriStudios.TJBake
                     var lodData = new TJBakeLod();
                     foreach (MeshRefJson mr in lod.meshes)
                     {
-                        Mesh mesh = LoadMesh(folder, mr.file, boneCount, true, tangents, meshes, owned, out Bounds bounds);
+                        Mesh mesh = MakeMesh(files, mr.file, meshes, owned, out Bounds bounds);
                         lodData.Meshes.Add(new TJBakeMeshRef { Mesh = mesh, MaterialIndex = mr.material, Bounds = bounds });
                     }
                     variant.Lods.Add(lodData);
                 }
                 foreach (AttachmentJson a in v.attachments)
                 {
-                    Mesh mesh = LoadMesh(folder, a.file, boneCount, false, tangents, meshes, owned, out Bounds bounds);
+                    Mesh mesh = MakeMesh(files, a.file, meshes, owned, out Bounds bounds);
                     int mask = 0;
                     foreach (int l in a.lods) if (l >= 0 && l < 8) mask |= 1 << l;
                     variant.Attachments.Add(new TJBakeAttachment
@@ -152,10 +195,18 @@ namespace MemoriStudios.TJBake
                 visual.Variants.Add(variant);
             }
 
-            if (!isRider && !string.IsNullOrEmpty(json.rider))
-                visual.Rider = Load(Path.Combine(folder, json.rider.TrimEnd('/', '\\')), owned, true, resolveTexture, packBones);
+            if (files.Rider != null) visual.Rider = Create(files.Rider, owned, resolveTexture);
             return visual;
         }
+
+        private static void ReadMesh(string folder, string file, int boneCount, bool skinnedExpected, bool tangents, Dictionary<string, PackedMesh> cache)
+        {
+            if (cache.ContainsKey(file)) return;
+            MeshBinData d = MeshBin.Read(ReadFile(folder, file, MaxMeshBytes), file, boneCount);
+            if (d.Skinned != skinnedExpected) throw new GpuAnimFormatException($"{file} is {(d.Skinned ? "skinned" : "rigid")}, expected {(skinnedExpected ? "skinned" : "rigid")}");
+            cache[file] = Pack(d, tangents, false);
+        }
+        #endregion
 
         #region Objects
         private static void CheckFolderSize(string folder)
@@ -176,7 +227,7 @@ namespace MemoriStudios.TJBake
             return PackedFile.IsPacked(bytes) ? PackedFile.Unpack(bytes, file, limit) : bytes;
         }
 
-        private static Texture2D LoadTexture(string folder, string file, bool srgb, Dictionary<string, Texture2D> cache, List<UnityEngine.Object> owned, Func<string, Texture2D> resolveTexture)
+        private static Texture2D LoadTexture(TJBakeVisualFiles files, string file, bool srgb, Dictionary<string, Texture2D> cache, List<UnityEngine.Object> owned, Func<string, Texture2D> resolveTexture)
         {
             if (string.IsNullOrEmpty(file)) return null;
             if (cache.TryGetValue(file, out Texture2D cached)) return cached;
@@ -187,7 +238,7 @@ namespace MemoriStudios.TJBake
                 cache[file] = hosted;
                 return hosted;
             }
-            byte[] bytes = ReadFile(folder, file, MaxMeshBytes);
+            byte[] bytes = files.Textures[file];
             Texture2D tex = TJBakeTextureLease.Take(bytes, srgb, () => DecodeTexture(file, bytes, srgb), owned);
             cache[file] = tex;
             return tex;
@@ -242,12 +293,10 @@ namespace MemoriStudios.TJBake
             return mat;
         }
 
-        private static Mesh LoadMesh(string folder, string file, int boneCount, bool skinnedExpected, bool tangents, Dictionary<string, Mesh> cache, List<UnityEngine.Object> owned, out Bounds bounds)
+        private static Mesh MakeMesh(TJBakeVisualFiles files, string file, Dictionary<string, Mesh> cache, List<UnityEngine.Object> owned, out Bounds bounds)
         {
             if (cache.TryGetValue(file, out Mesh cached)) { bounds = cached.bounds; return cached; }
-            MeshBinData d = MeshBin.Read(ReadFile(folder, file, MaxMeshBytes), file, boneCount);
-            if (d.Skinned != skinnedExpected) throw new GpuAnimFormatException($"{file} is {(d.Skinned ? "skinned" : "rigid")}, expected {(skinnedExpected ? "skinned" : "rigid")}");
-            Mesh mesh = ToMesh(d, file, tangents);
+            Mesh mesh = ToMesh(files.Meshes[file], file);
             bounds = mesh.bounds;
             Own(owned, mesh);
             cache[file] = mesh;
@@ -255,7 +304,7 @@ namespace MemoriStudios.TJBake
         }
 
         /// <summary>Destroys an owned object now in edit mode, at the frame's end in Play.</summary>
-        internal static void DestroyNow(UnityEngine.Object o)
+        public static void DestroyNow(UnityEngine.Object o)
         {
             if (o == null) return;
             if (Application.isPlaying) UnityEngine.Object.Destroy(o);
@@ -277,14 +326,34 @@ namespace MemoriStudios.TJBake
         /// <summary>Builds a Mesh from file data, packed small: half positions, UVs and bone indices; 8-bit normals, weights
         /// and smoothed normals. Bone indices ride in UV3, weights in UV4 and smoothed normals in UV5 for the TJBake/Unit
         /// shader. Tangents are kept only when <paramref name="tangents"/> asks for them, for a normal map.</summary>
-        public static Mesh ToMesh(MeshBinData d, string name, bool tangents)
+        public static Mesh ToMesh(MeshBinData d, string name, bool tangents) => ToMesh(Pack(d, tangents, true), name);
+
+        /// <summary>One mesh file's vertices laid out and packed, ready for the main thread to hand to a Mesh.</summary>
+        internal sealed class PackedMesh
         {
-            int count = d.Positions.Length;
+            public MeshBinData Data;
+            public bool Tangents;
+            public float3[] Normals;
+            public float4[] TangentData;
+            // Null when the file leaves out normals or tangents: the engine recalculates those, on the main thread.
+            public VertexAttributeDescriptor[] Layout;
+            public int Stride;
+            public int[] Offsets;
+            public byte[] Vertices;
+        }
+
+        // Makes no engine object unless recalculate is set, so a worker thread may call it without.
+        private static PackedMesh Pack(MeshBinData d, bool tangents, bool recalculate)
+        {
+            var packed = new PackedMesh { Data = d, Tangents = tangents };
             float3[] normals = d.Normals;
             float4[] tangentData = tangents ? d.Tangents : null;
-            if (normals == null || (tangents && tangentData == null)) Recalculate(d, tangents, ref normals, ref tangentData);
+            if (normals == null || (tangents && tangentData == null))
+            {
+                if (!recalculate) return packed;
+                Recalculate(d, tangents, ref normals, ref tangentData);
+            }
 
-            var mesh = new Mesh { name = name, indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             var layout = new List<VertexAttributeDescriptor>
             {
                 MaxAbs(d.Positions) <= HalfPositionLimit
@@ -300,21 +369,54 @@ namespace MemoriStudios.TJBake
                 layout.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4));
                 layout.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.SNorm8, 4));
             }
-            mesh.SetVertexBufferParams(count, layout.ToArray());
 
-            var bytes = new byte[count * mesh.GetVertexBufferStride(0)];
-            Pack(bytes, mesh, VertexAttribute.Position, i => new float4(d.Positions[i], 1f));
-            Pack(bytes, mesh, VertexAttribute.Normal, i => new float4(normals[i], 0f));
-            Pack(bytes, mesh, VertexAttribute.Tangent, i => tangentData[i]);
-            Pack(bytes, mesh, VertexAttribute.TexCoord0, i => new float4(d.Uv0[i], 0f, 0f));
-            if (d.Skinned)
+            // One stream in the engine's attribute order, every attribute a multiple of 4 bytes: the engine packs it with no gaps.
+            packed.Layout = layout.ToArray();
+            packed.Offsets = new int[packed.Layout.Length];
+            for (int a = 0; a < packed.Layout.Length; a++)
             {
-                float3[] smooth = SmoothNormals(d.Positions, normals);
-                Pack(bytes, mesh, VertexAttribute.TexCoord3, i => d.BoneIndices[i]);
-                Pack(bytes, mesh, VertexAttribute.TexCoord4, i => WholeWeights(d.BoneWeights[i]));
-                Pack(bytes, mesh, VertexAttribute.TexCoord5, i => new float4(smooth[i], 0f));
+                packed.Offsets[a] = packed.Stride;
+                packed.Stride += packed.Layout[a].dimension * BytesOf(packed.Layout[a].format);
             }
-            mesh.SetVertexBufferData(bytes, 0, 0, bytes.Length);
+            packed.Normals = normals;
+            packed.TangentData = tangentData;
+            packed.Vertices = PackVertices(packed, packed.Stride, packed.Offsets);
+            return packed;
+        }
+
+        // Up to 2 buffers of each size up to 4 MB stay for the next unit, about 16 MB in all; a larger one is not kept.
+        private static readonly ArrayPool<byte> s_vertexPool = ArrayPool<byte>.Create(4 * 1024 * 1024, 2);
+        private static bool s_warnedLayout;
+
+        private static Mesh ToMesh(PackedMesh packed, string name)
+        {
+            MeshBinData d = packed.Data;
+            if (packed.Layout == null) packed = Pack(d, packed.Tangents, true);
+            int count = d.Positions.Length;
+            var mesh = new Mesh { name = name, indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertexBufferParams(count, packed.Layout);
+
+            byte[] bytes = packed.Vertices;
+            int stride = mesh.GetVertexBufferStride(0);
+            var offsets = new int[packed.Layout.Length];
+            bool same = stride == packed.Stride;
+            for (int a = 0; a < offsets.Length; a++)
+            {
+                offsets[a] = mesh.GetVertexAttributeOffset(packed.Layout[a].attribute);
+                same &= offsets[a] == packed.Offsets[a];
+            }
+            // An engine that lays the stream out another way gets the vertices packed again by its own offsets.
+            if (!same)
+            {
+                if (!s_warnedLayout) Debug.LogWarning("[TJBake] The engine lays the vertex stream out differently from the loader, so every mesh is packed a second time on the main thread. Update the layout in TJBakeVisualLoader.Pack.");
+                s_warnedLayout = true;
+                s_vertexPool.Return(bytes);
+                bytes = PackVertices(packed, stride, offsets);
+            }
+
+            mesh.SetVertexBufferData(bytes, 0, 0, count * stride);
+            s_vertexPool.Return(bytes);
+            packed.Vertices = null;
             SetSubmeshes(mesh, d);
             var bounds = new Bounds();
             bounds.SetMinMax(d.BoundsMin, d.BoundsMax);
@@ -322,6 +424,43 @@ namespace MemoriStudios.TJBake
             mesh.UploadMeshData(true);
             return mesh;
         }
+
+        private static byte[] PackVertices(PackedMesh packed, int stride, int[] offsets)
+        {
+            MeshBinData d = packed.Data;
+            float3[] normals = packed.Normals;
+            float4[] tangentData = packed.TangentData;
+            int count = d.Positions.Length;
+            float3[] smooth = d.Skinned ? SmoothNormals(d.Positions, normals) : null;
+            // Rented and cleared: a unit's vertex buffers add up to megabytes that would be garbage once its meshes are made.
+            byte[] bytes = s_vertexPool.Rent(count * stride);
+            Array.Clear(bytes, 0, count * stride);
+            for (int a = 0; a < packed.Layout.Length; a++)
+            {
+                Func<int, float4> value;
+                switch (packed.Layout[a].attribute)
+                {
+                    case VertexAttribute.Position: value = i => new float4(d.Positions[i], 1f); break;
+                    case VertexAttribute.Normal: value = i => new float4(normals[i], 0f); break;
+                    case VertexAttribute.Tangent: value = i => tangentData[i]; break;
+                    case VertexAttribute.TexCoord0: value = i => new float4(d.Uv0[i], 0f, 0f); break;
+                    case VertexAttribute.TexCoord3: value = i => d.BoneIndices[i]; break;
+                    case VertexAttribute.TexCoord4: value = i => WholeWeights(d.BoneWeights[i]); break;
+                    case VertexAttribute.TexCoord5: value = i => new float4(smooth[i], 0f); break;
+                    default: throw new NotSupportedException($"no packer for {packed.Layout[a].attribute}");
+                }
+                Write(bytes, offsets[a], stride, count, packed.Layout[a], value);
+            }
+            return bytes;
+        }
+
+        private static int BytesOf(VertexAttributeFormat format) => format switch
+        {
+            VertexAttributeFormat.Float32 => 4,
+            VertexAttributeFormat.Float16 => 2,
+            VertexAttributeFormat.SNorm8 or VertexAttributeFormat.UNorm8 => 1,
+            _ => throw new NotSupportedException($"no packer for {format}"),
+        };
 
         // Normals and tangents the file leaves out, from the engine's own recalculation on a plain float copy.
         private static void Recalculate(MeshBinData d, bool tangents, ref float3[] normals, ref float4[] tangentData)
@@ -365,19 +504,16 @@ namespace MemoriStudios.TJBake
             for (int s = 0; s < d.Submeshes.Length; s++)
             {
                 (int start, int count) = d.Submeshes[s];
-                var sub = new int[count];
-                Array.Copy(d.Indices, start, sub, 0, count);
-                mesh.SetTriangles(sub, s, false);
+                mesh.SetTriangles(d.Indices, start, count, s, false);
             }
         }
 
-        // Writes one attribute of every vertex in the format the layout gave it; an attribute the layout left out writes nothing.
-        private static void Pack(byte[] bytes, Mesh mesh, VertexAttribute attribute, Func<int, float4> value)
+        // Writes one attribute of every vertex in the format the layout gave it.
+        private static void Write(byte[] bytes, int offset, int stride, int count, VertexAttributeDescriptor attribute, Func<int, float4> value)
         {
-            if (!mesh.HasVertexAttribute(attribute)) return;
-            int stride = mesh.GetVertexBufferStride(0), dim = mesh.GetVertexAttributeDimension(attribute), count = mesh.vertexCount;
-            VertexAttributeFormat format = mesh.GetVertexAttributeFormat(attribute);
-            for (int v = 0, at = mesh.GetVertexAttributeOffset(attribute); v < count; v++, at += stride)
+            int dim = attribute.dimension;
+            VertexAttributeFormat format = attribute.format;
+            for (int v = 0, at = offset; v < count; v++, at += stride)
             {
                 float4 x = value(v);
                 for (int c = 0; c < dim; c++)
@@ -413,11 +549,15 @@ namespace MemoriStudios.TJBake
             return q / 255f;
         }
 
+        // One table a thread, cleared and reused: a new one for every mesh was megabytes of garbage a unit.
+        [ThreadStatic] private static Dictionary<float3, float3> t_sums;
+
         // Each vertex's normal averaged with every other at the same spot, for TJBake/Unit's outline: a hard-edged mesh
         // pushed out along its own normals would split apart at every edge.
         private static float3[] SmoothNormals(float3[] vertices, float3[] normals)
         {
-            var sums = new Dictionary<float3, float3>(vertices.Length);
+            Dictionary<float3, float3> sums = t_sums ??= new Dictionary<float3, float3>();
+            sums.Clear();
             for (int i = 0; i < vertices.Length; i++)
             {
                 sums.TryGetValue(vertices[i], out float3 sum);

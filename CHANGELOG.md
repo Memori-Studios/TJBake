@@ -16,6 +16,12 @@
 - `TJBakeVisualLoader.ReadFile` is public, so a host that reads a visual file itself (Goblin Hunt's figure head
   heights) gets the same size checks and reads a packed file too (Goblin Hunt GH-1151).
 
+- `TJBakeVisualLoader.Read(folder)` reads, checks and packs a folder without making an engine object, so a host can
+  run it on a worker thread; `Create(files, owned)` then makes the textures, materials and meshes on the main thread.
+  `Load` is the two in a row and gives the same visual as before. A mesh whose file leaves out normals or tangents is
+  packed in `Create`, since the engine recalculates those (Tabletop Tavern BUG-1114: a unit placed for the first time
+  stalled one frame for 57 to 326 ms while its files were read and packed).
+
 - `TJBake/Unit` has an `OutlineDepth` pass (LightMode `TJBakeOutlineDepth`) for a host's screen-space outline
   (Tabletop Tavern BUG-881). `_UnitOutlineLayers` (per instance) holds the outline states an instance is in as bit
   flags; the host sets the global `_UnitOutlineDrawLayer` to one bit before each draw, and only instances with that bit
