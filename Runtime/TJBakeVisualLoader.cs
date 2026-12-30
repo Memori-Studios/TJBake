@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using MemoriStudios.TJBake.Format;
@@ -384,6 +385,10 @@ namespace MemoriStudios.TJBake
             return packed;
         }
 
+        // Up to 2 buffers a size class stay for the next unit, about 16 MB at most.
+        private static readonly ArrayPool<byte> s_vertexPool = ArrayPool<byte>.Create(16 * 1024 * 1024, 2);
+        private static bool s_warnedLayout;
+
         private static Mesh ToMesh(PackedMesh packed, string name)
         {
             MeshBinData d = packed.Data;
@@ -402,9 +407,17 @@ namespace MemoriStudios.TJBake
                 same &= offsets[a] == packed.Offsets[a];
             }
             // An engine that lays the stream out another way gets the vertices packed again by its own offsets.
-            if (!same) bytes = PackVertices(packed, stride, offsets);
+            if (!same)
+            {
+                if (!s_warnedLayout) Debug.LogWarning("[TJBake] The engine lays the vertex stream out differently from the loader, so every mesh is packed a second time on the main thread. Update the layout in TJBakeVisualLoader.Pack.");
+                s_warnedLayout = true;
+                s_vertexPool.Return(bytes);
+                bytes = PackVertices(packed, stride, offsets);
+            }
 
-            mesh.SetVertexBufferData(bytes, 0, 0, bytes.Length);
+            mesh.SetVertexBufferData(bytes, 0, 0, count * stride);
+            s_vertexPool.Return(bytes);
+            packed.Vertices = null;
             SetSubmeshes(mesh, d);
             var bounds = new Bounds();
             bounds.SetMinMax(d.BoundsMin, d.BoundsMax);
@@ -420,7 +433,9 @@ namespace MemoriStudios.TJBake
             float4[] tangentData = packed.TangentData;
             int count = d.Positions.Length;
             float3[] smooth = d.Skinned ? SmoothNormals(d.Positions, normals) : null;
-            var bytes = new byte[count * stride];
+            // Rented and cleared: a unit's vertex buffers add up to megabytes that would be garbage once its meshes are made.
+            byte[] bytes = s_vertexPool.Rent(count * stride);
+            Array.Clear(bytes, 0, count * stride);
             for (int a = 0; a < packed.Layout.Length; a++)
             {
                 Func<int, float4> value;
@@ -490,9 +505,7 @@ namespace MemoriStudios.TJBake
             for (int s = 0; s < d.Submeshes.Length; s++)
             {
                 (int start, int count) = d.Submeshes[s];
-                var sub = new int[count];
-                Array.Copy(d.Indices, start, sub, 0, count);
-                mesh.SetTriangles(sub, s, false);
+                mesh.SetTriangles(d.Indices, start, count, s, false);
             }
         }
 
@@ -537,11 +550,15 @@ namespace MemoriStudios.TJBake
             return q / 255f;
         }
 
+        // One table a thread, cleared and reused: a new one for every mesh was megabytes of garbage a unit.
+        [ThreadStatic] private static Dictionary<float3, float3> t_sums;
+
         // Each vertex's normal averaged with every other at the same spot, for TJBake/Unit's outline: a hard-edged mesh
         // pushed out along its own normals would split apart at every edge.
         private static float3[] SmoothNormals(float3[] vertices, float3[] normals)
         {
-            var sums = new Dictionary<float3, float3>(vertices.Length);
+            Dictionary<float3, float3> sums = t_sums ??= new Dictionary<float3, float3>();
+            sums.Clear();
             for (int i = 0; i < vertices.Length; i++)
             {
                 sums.TryGetValue(vertices[i], out float3 sum);
